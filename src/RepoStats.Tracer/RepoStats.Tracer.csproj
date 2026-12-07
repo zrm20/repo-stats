@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <Version>0.1.0</Version>
+    <TracerReferences Condition="'$(TracerReferences)' == ''">$(MSBuildThisFileDirectory)../../refs</TracerReferences>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="BepInEx" HintPath="$(TracerReferences)/BepInEx.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(TracerReferences)/0Harmony.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(TracerReferences)/UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(TracerReferences)/UnityEngine.CoreModule.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="CheckTracerReferences" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'%(Reference.HintPath)' != '' and !Exists('%(Reference.HintPath)')" Text="Missing reference at %(Reference.HintPath). See the README for reference setup." />
+  </Target>
+</Project>
