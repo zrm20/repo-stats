@@ -1,0 +1,109 @@
+<div id="repo-profile-wireframes">
+<style>
+  #repo-profile-wireframes { color-scheme: light dark; color:light-dark(#222,#eee); background:light-dark(#fff,#202020); border:1px solid light-dark(#aaa,#666); font:15px/1.4 system-ui,sans-serif; }
+  #repo-profile-wireframes header { display:flex; flex-wrap:wrap; align-items:center; gap:12px; border-bottom:1px solid light-dark(#aaa,#666); padding:12px 16px; }
+  #repo-profile-wireframes button { font:inherit; color:inherit; background:transparent; border:1px solid light-dark(#aaa,#777); padding:8px 12px; }
+  #repo-profile-wireframes button[aria-pressed="true"] { background:light-dark(#e6e6e6,#454545); font-weight:600; }
+  #repo-profile-wireframes article { padding:16px; }
+  #repo-profile-wireframes h2, #repo-profile-wireframes h3 { margin:0; }
+  #repo-profile-wireframes .scope { margin:2px 0 0; }
+  #repo-profile-wireframes dl, #repo-profile-wireframes .rankings { display:grid; gap:16px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #repo-profile-wireframes dl { grid-template-columns:repeat(4,minmax(0,1fr)); margin:16px 0 22px; }
+  #repo-profile-wireframes dl div { border:1px solid light-dark(#aaa,#666); padding:8px; }
+  #repo-profile-wireframes dd { font-size:19px; font-weight:600; margin:2px 0; }
+  #repo-profile-wireframes table { width:100%; border-collapse:collapse; margin-top:4px; font-variant-numeric:tabular-nums; }
+  #repo-profile-wireframes th, #repo-profile-wireframes td { border-bottom:1px solid light-dark(#ccc,#595959); text-align:right; padding:5px 4px; }
+  #repo-profile-wireframes th:first-child { text-align:left; }
+  #repo-profile-wireframes tbody th { font-weight:400; }
+  #repo-profile-wireframes tfoot { font-weight:600; }
+  #repo-profile-wireframes .comparison { margin-bottom:22px; }
+  #repo-profile-wireframes .comparison td { white-space:nowrap; }
+  @media(max-width:400px) { #repo-profile-wireframes .comparison table { font-size:13px; } }
+  @media(max-width:650px) { #repo-profile-wireframes dl { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  @media(max-width:500px) { #repo-profile-wireframes .rankings { grid-template-columns:1fr; } }
+</style>
+<header><strong>REPO Stats</strong><nav aria-label="Profiles">
+<button type="button" aria-pressed="true" aria-controls="rp-player">Player profile</button>
+<button type="button" aria-pressed="false" aria-controls="rp-crew">Crew profile</button>
+</nav></header>
+<article id="rp-player" aria-labelledby="rp-player-heading">
+  <h2 id="rp-player-heading">Alex</h2>
+  <p class="scope">Player profile · All recorded runs for Alex</p>
+  <dl><div><dt>Kill/death ratio</dt><dd>3.00</dd><small>18 kills / 6 deaths</small></div>
+  <div><dt>Most killed enemy</dt><dd>Headman</dd><small>8 kills</small></div>
+  <div><dt>Most killed by</dt><dd>Huntsman</dd><small>3 deaths</small></div>
+  <div><dt>Valuables broken</dt><dd>9</dd></div></dl>
+  <div class="rankings">
+    <section><h3>Enemies killed</h3><table aria-label="Enemies killed"><thead><tr><th scope="col">Enemy</th><th scope="col">Kills</th></tr></thead><tbody><tr><th scope="row">Headman</th><td>8</td></tr><tr><th scope="row">Robe</th><td>6</td></tr><tr><th scope="row">Huntsman</th><td>4</td></tr></tbody></table></section>
+    <section><h3>Deaths by cause</h3><table aria-label="Deaths by cause"><thead><tr><th scope="col">Cause</th><th scope="col">Deaths</th></tr></thead><tbody><tr><th scope="row">Huntsman</th><td>3</td></tr><tr><th scope="row">Robe</th><td>2</td></tr><tr><th scope="row">Fall damage</th><td>1</td></tr></tbody></table></section>
+    <section><h3>Weapons used</h3><table aria-label="Weapons used"><thead><tr><th scope="col">Weapon</th><th scope="col">Uses</th><th scope="col">Damage dealt</th></tr></thead><tbody><tr><th scope="row">Baseball Bat</th><td>24</td><td>720</td></tr><tr><th scope="row">Shotgun</th><td>12</td><td>1,080</td></tr><tr><th scope="row">Sledgehammer</th><td>8</td><td>440</td></tr></tbody></table></section>
+    <section>
+      <h3>Valuables broken</h3>
+      <table aria-label="Valuables broken">
+        <thead><tr><th scope="col">Item</th><th scope="col">Broken</th><th scope="col">Value lost</th></tr></thead>
+        <tbody>
+        <tr><th scope="row">Vase</th><td>5</td><td>$1,750</td></tr>
+        <tr><th scope="row">Globe</th><td>3</td><td>$1,950</td></tr>
+        <tr><th scope="row">Painting</th><td>1</td><td>$900</td></tr>
+        </tbody>
+        <tfoot>
+        <tr><th scope="row">Total</th><td>9</td><td>$4,600</td></tr>
+        </tfoot>
+      </table>
+    </section>
+  </div>
+</article>
+<article id="rp-crew" aria-labelledby="rp-crew-heading" hidden>
+  <h2 id="rp-crew-heading">Alex, Morgan & Sam</h2>
+  <p class="scope">Crew profile · Runs with this exact lineup</p>
+  <dl><div><dt>Kill/death ratio</dt><dd>2.80</dd><small>42 kills / 15 deaths</small></div>
+  <div><dt>Most killed enemy</dt><dd>Headman</dd><small>17 kills</small></div>
+  <div><dt>Most killed by</dt><dd>Huntsman</dd><small>7 deaths</small></div>
+  <div><dt>Valuables broken</dt><dd>23</dd></div></dl>
+  <section class="comparison">
+    <h3>Player comparison</h3>
+    <table aria-label="Player comparison for this crew">
+      <thead><tr><th scope="col">Player</th><th scope="col">Kills</th><th scope="col">Deaths</th><th scope="col"><abbr title="Kill/death ratio">K/D</abbr></th><th scope="col">Damage dealt</th><th scope="col">Value lost</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Alex</th><td>16</td><td>5</td><td>3.20</td><td>1,980</td><td>$3,500</td></tr>
+        <tr><th scope="row">Morgan</th><td>15</td><td>4</td><td>3.75</td><td>2,020</td><td>$4,200</td></tr>
+        <tr><th scope="row">Sam</th><td>11</td><td>6</td><td>1.83</td><td>1,340</td><td>$5,900</td></tr>
+      </tbody>
+    </table>
+  </section>
+  <div class="rankings">
+    <section><h3>Enemies killed</h3><table aria-label="Enemies killed"><thead><tr><th scope="col">Enemy</th><th scope="col">Kills</th></tr></thead><tbody><tr><th scope="row">Headman</th><td>17</td></tr><tr><th scope="row">Robe</th><td>15</td></tr><tr><th scope="row">Huntsman</th><td>10</td></tr></tbody></table></section>
+    <section><h3>Deaths by cause</h3><table aria-label="Deaths by cause"><thead><tr><th scope="col">Cause</th><th scope="col">Deaths</th></tr></thead><tbody><tr><th scope="row">Huntsman</th><td>7</td></tr><tr><th scope="row">Robe</th><td>5</td></tr><tr><th scope="row">Fall damage</th><td>3</td></tr></tbody></table></section>
+    <section><h3>Weapons used</h3><table aria-label="Weapons used"><thead><tr><th scope="col">Weapon</th><th scope="col">Uses</th><th scope="col">Damage dealt</th></tr></thead><tbody><tr><th scope="row">Baseball Bat</th><td>52</td><td>1,560</td></tr><tr><th scope="row">Shotgun</th><td>31</td><td>2,790</td></tr><tr><th scope="row">Sledgehammer</th><td>18</td><td>990</td></tr></tbody></table></section>
+    <section>
+      <h3>Valuables broken</h3>
+      <table aria-label="Valuables broken">
+        <thead><tr><th scope="col">Item</th><th scope="col">Broken</th><th scope="col">Value lost</th></tr></thead>
+        <tbody>
+        <tr><th scope="row">Vase</th><td>12</td><td>$4,200</td></tr>
+        <tr><th scope="row">Globe</th><td>7</td><td>$4,550</td></tr>
+        <tr><th scope="row">Painting</th><td>4</td><td>$4,850</td></tr>
+        </tbody>
+        <tfoot>
+        <tr><th scope="row">Total</th><td>23</td><td>$13,600</td></tr>
+        </tfoot>
+      </table>
+    </section>
+  </div>
+</article>
+</div>
+<script>
+(() => {
+  const root = document.getElementById("repo-profile-wireframes");
+  const buttons = root.querySelectorAll("button[aria-controls]");
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      for (const choice of buttons) {
+        const selected = choice === button;
+        choice.setAttribute("aria-pressed", String(selected));
+        root.querySelector("#" + choice.getAttribute("aria-controls")).hidden = !selected;
+      }
+    });
+  }
+})();
+</script>

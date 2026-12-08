@@ -13,10 +13,12 @@ $license = if ($env:OS -eq 'Windows_NT') {
     Join-Path (Split-Path $runtimeDirectory) 'LICENSE'
 }
 
-$platform = & $runtime -p 'process.platform + "-" + process.arch'
+$platform = & $runtime -p 'process.platform'
 if ($LASTEXITCODE -ne 0) { throw 'Could not identify the Node runtime.' }
+$architecture = & $runtime -p 'process.arch'
+if ($LASTEXITCODE -ne 0) { throw 'Could not identify the Node architecture.' }
 
-switch ($platform) {
+switch ("$platform-$architecture") {
     'win32-x64' {
         $target = 'windows-x64'
         $extension = '.zip'
@@ -27,7 +29,7 @@ switch ($platform) {
         $extension = '.tar.gz'
         $launcher = 'repo-stats-viewer'
     }
-    default { throw "Unsupported release target: $platform" }
+    default { throw "Unsupported release target: $platform-$architecture" }
 }
 
 $output = (New-Item -ItemType Directory -Force -Path $OutputDirectory).FullName
@@ -37,22 +39,24 @@ if (Test-Path -LiteralPath $staging) { throw "Use an output folder without an ex
 $appDirectory = (New-Item -ItemType Directory -Path (Join-Path $staging 'app') -Force).FullName
 $privateRuntime = (New-Item -ItemType Directory -Path (Join-Path $staging 'runtime')).FullName
 
-foreach ($file in 'journal.mjs', 'data.mjs', 'sample.json', 'package.json', 'package-lock.json') {
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $appDirectory
-}
-Copy-Item -LiteralPath $runtime, $license -Destination $privateRuntime
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot $launcher) -Destination $staging
-
-Push-Location $appDirectory
+Push-Location $PSScriptRoot
 try {
-    & $npm ci --omit=dev --no-bin-links
+    & $npm ci
     if ($LASTEXITCODE -ne 0) { throw 'Could not install the locked viewer dependencies.' }
+    & $npm run build
+    if ($LASTEXITCODE -ne 0) { throw 'Could not build the web viewer.' }
 } finally {
     Pop-Location
 }
 
+foreach ($file in 'server.mjs', 'data.mjs', 'dist') {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $appDirectory -Recurse
+}
+Copy-Item -LiteralPath $runtime, $license -Destination $privateRuntime
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot $launcher) -Destination $staging
+
 $archive = Join-Path $output ($name + $extension)
-if ($platform -eq 'win32-x64') {
+if ($platform -eq 'win32') {
     tar.exe -a -cf $archive -C $output $name
 } else {
     chmod +x (Join-Path $staging $launcher) (Join-Path $privateRuntime 'node')

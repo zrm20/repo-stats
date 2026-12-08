@@ -1,35 +1,34 @@
-# Run journal
+# R.E.P.O. Stats web viewer
 
-Download and extract the release archive for Windows x64 or Linux x64. Each archive includes Node.js, SQLite support through Node, and the viewer's npm dependencies. Keep the launcher, `app`, and `runtime` together. Linux builds use the official glibc-based Node runtime.
+Extract the Windows x64 ZIP or Linux x64 tarball from GitHub Releases. Keep the launcher, `app`, and `runtime` together. The launcher starts a local HTTP server and opens your browser. Keep its terminal open while using the viewer and press Ctrl+C to stop it.
 
-On Windows, start the viewer from PowerShell in the extracted folder. By default it opens `%LOCALAPPDATA%\RepoStats\stats.db`.
+On Windows, the launcher opens the recorder database at `%LOCALAPPDATA%\RepoStats\stats.db` by default.
 
 ```powershell
 .\repo-stats-viewer.cmd
 .\repo-stats-viewer.cmd --db "C:\path with spaces\stats.db"
-.\repo-stats-viewer.cmd --sample
 ```
 
-On Linux, pass the path to a copied or mounted database.
+On Linux, pass the path to a copied or mounted recorder database.
 
 ```sh
 ./repo-stats-viewer --db '/path/to/stats.db'
-./repo-stats-viewer --sample
 ```
 
-**B** opens Breakdown and **P** opens Player Profile. Both views use **C/R/L** for Career, Run, and Round. Press **S** to pick a run or round in its corresponding scope. To choose a round from another run, pick the run first in Run scope.
+Use `--no-open` to print the URL without launching a browser. The server picks an available loopback port by default. Specify `--port PORT` to reuse a particular URL.
 
-In Breakdown, **T** picks a crew. Use **Up/Down** to select a player and **Enter** to open their profile in the current scope. In Player Profile, use **Left/Right** to switch players and **Up/Down** to scroll history. **Esc** returns to Breakdown and restores the scope and selection when you entered from the table. **U** refreshes and **Q** quits.
-
-The viewer opens SQLite read-only. A crew is the exact set of player IDs recorded over a run. Player totals cover rounds where that player was recorded. Team totals cover every round in the selected scope, including valuable loss without player attribution. Sample mode also shows combat. The tracer currently persists valuable-loss events.
+Player profiles cover all rounds where that Steam ID was recorded. They show observed valuable loss from runs where the player was the only recorded crew member. Crew profiles group runs by the exact set of Steam IDs registered across each run. Crews show recorded enemy deaths, player deaths by cause, round participation, and observed valuable loss. The recorder stores combat events at round level and valuable loss as observed damage. Individual combat totals, weapon use, item breakdowns, and confirmed break counts are unavailable. Use **Refresh** to reload the recorder database, which the viewer opens read-only.
 
 ## Develop and package
 
-With Node.js 24 and npm available, run these commands from this directory.
+From this directory, with Node.js 24 and npm installed:
 
 ```sh
 npm ci
-npm start -- --sample
+npm run build
+npm start -- --db /path/to/stats.db
 ```
 
-To build a release locally, use an official Node.js 24 distribution on your target platform and run `./package-release.ps1 -OutputDirectory dist` in PowerShell. The **Viewer** GitHub Actions workflow builds and smoke-tests both platforms, uploads the archives as build artifacts, and publishes them to GitHub Releases on `viewer-v*` tags.
+Windows developers can omit `--db` to use the default recorder path. Rebuild after editing the React app and reload the page.
+
+To build a release locally, use an official Node.js 24 distribution on the target platform and run `./package-release.ps1 -OutputDirectory dist-release` in PowerShell. The **Viewer** GitHub Actions workflow packages and smoke-tests both platforms, then publishes the archives on `viewer-v*` tags.

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 
 const launcher = resolve(process.argv[2]);
@@ -10,61 +12,115 @@ const windows = process.platform === 'win32';
 const temp = mkdtempSync(join(tmpdir(), 'repo-stats viewer-'));
 const dbDirectory = join(temp, 'RepoStats');
 const dbPath = join(dbDirectory, 'stats.db');
+const command = windows ? process.env.ComSpec : launcher;
+const options = {
+  cwd: temp,
+  env: { ...process.env, LOCALAPPDATA: temp, PATH: '' },
+  windowsVerbatimArguments: windows
+};
 
-function run(args, expectedExitCode = 0) {
-  const command = windows ? process.env.ComSpec : launcher;
-  const commandArgs = windows
-    ? ['/d', '/s', '/c', `""${launcher}" ${args.map(arg => `"${arg}"`).join(' ')}"`]
-    : args;
-  const result = spawnSync(command, commandArgs, {
-    cwd: temp,
-    encoding: 'utf8',
-    env: { ...process.env, LOCALAPPDATA: temp, PATH: '' },
-    timeout: 15000,
-    windowsVerbatimArguments: windows
-  });
+function commandArgs(args) {
+  return windows ? ['/d', '/s', '/c', '""' + launcher + '" ' + args.map(arg => '"' + arg + '"').join(' ') + '"'] : args;
+}
+
+function run(args, status = 0) {
+  const result = spawnSync(command, commandArgs(args), { ...options, encoding: 'utf8', timeout: 15000 });
   if (result.error) throw result.error;
-  assert.equal(result.status, expectedExitCode, result.stdout + result.stderr);
+  assert.equal(result.status, status, result.stdout + result.stderr);
   return result.stdout + result.stderr;
+}
+
+async function checkViewer(args, color) {
+  const child = spawn(command, commandArgs([...args, '--no-open']), options);
+  const closed = once(child, 'close');
+  const lines = createInterface({ input: child.stdout });
+  let stderr = '';
+  child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+  const signal = AbortSignal.timeout(15000);
+  try {
+    const [line] = await Promise.race([
+      once(lines, 'line', { signal }),
+      closed.then(() => { throw new Error(stderr); })
+    ]);
+    const url = line.match(/http:\/\/127\.0\.0\.1:\d+\//)?.[0];
+    assert.ok(url, line);
+    const html = await fetch(url, { signal });
+    assert.equal(html.status, 200);
+    assert.match(await html.text(), /<title>R\.E\.P\.O\. Stats<\/title>/);
+    for (const asset of ['app.js', 'app.css']) {
+      const response = await fetch(url + asset, { signal });
+      assert.equal(response.status, 200);
+      assert.ok((await response.text()).length > 0);
+    }
+    const response = await fetch(url + 'api/profiles', { signal });
+    assert.equal(response.status, 200);
+    const { players, crews } = await response.json();
+    assert.deepEqual(players.find(player => player.id === '123'), {
+      id: '123', name: 'Test Player', color, rounds: 3, runs: 2,
+      soloLoss: { runs: 1, events: 1, value: 1234 }
+    });
+    assert.deepEqual(players.find(player => player.id === '456').soloLoss, { runs: 0, events: 0, value: 0 });
+    const solo = crews.find(crew => crew.members.length === 1);
+    assert.equal(solo.value, 1234);
+    assert.deepEqual(solo.kills, [['Test Enemy', 1]]);
+    assert.deepEqual(solo.deaths, [['Unknown', 1]]);
+    assert.deepEqual(solo.participation, { 123: 1 });
+    assert.equal(crews.find(crew => crew.members.length === 2).value, 500);
+  } finally {
+    lines.close();
+    if (windows && child.exitCode === null && child.pid) {
+      const taskkill = join(process.env.SystemRoot, 'System32', 'taskkill.exe');
+      spawnSync(taskkill, ['/pid', String(child.pid), '/t', '/f'], { timeout: 5000 });
+    }
+    child.kill();
+    await closed;
+  }
+}
+
+function writeDatabase(update) {
+  const db = new DatabaseSync(dbPath);
+  try {
+    update(db);
+  } finally {
+    db.close();
+  }
 }
 
 try {
   mkdirSync(dbDirectory);
-  const db = new DatabaseSync(dbPath);
-  try {
+  writeDatabase(db => {
     db.exec(readFileSync(new URL('../database/schema.sql', import.meta.url), 'utf8'));
-    db.exec(`
-      INSERT INTO players VALUES ('123', 'Test Player');
-      INSERT INTO runs (id, started_at) VALUES ('run-1', '2025-01-01');
-      INSERT INTO rounds VALUES ('round-1', 'run-1', 1, 'Test Map', '2025-01-01', '2025-01-01', 'completed');
-      INSERT INTO round_players VALUES ('round-1', '123');
-      INSERT INTO events (round_id, occurred_at, kind, amount) VALUES ('round-1', '2025-01-01', 'valuable_loss', 1234);
-    `);
-  } finally {
-    db.close();
-  }
+    db.exec(
+      "INSERT INTO players VALUES ('123', 'Test Player');" +
+      "INSERT INTO runs (id, started_at) VALUES ('run-1', '2025-01-01');" +
+      "INSERT INTO rounds VALUES ('round-1', 'run-1', 1, 'Test Map', '2025-01-01', '2025-01-01', 'completed');" +
+      "INSERT INTO round_players VALUES ('round-1', '123');" +
+      "INSERT INTO events (round_id, occurred_at, kind, amount) VALUES ('round-1', '2025-01-01', 'valuable_loss', 1234);" +
+      "INSERT INTO enemy_events (round_id, occurred_at, kind, enemy_name) VALUES " +
+          "('round-1', '2025-01-01', 'enemy_death', 'Test Enemy'), ('round-1', '2025-01-01', 'player_death', NULL);" +
+      "INSERT INTO players VALUES ('456', 'Second Player');" +
+      "INSERT INTO runs (id, started_at) VALUES ('run-2', '2025-01-02');" +
+      "INSERT INTO rounds VALUES ('round-2', 'run-2', 1, 'Test Map', '2025-01-02', '2025-01-02', 'completed'), " +
+          "('round-3', 'run-2', 2, 'Test Map', '2025-01-02', '2025-01-02', 'completed');" +
+      "INSERT INTO round_players VALUES ('round-2', '123'), ('round-3', '123'), ('round-3', '456');" +
+      "INSERT INTO events (round_id, occurred_at, kind, amount) VALUES ('round-2', '2025-01-02', 'valuable_loss', 500);"
+    );
+  });
 
   const before = readFileSync(dbPath);
   assert.match(run(['--help']), /Usage:/);
-  assert.match(run(['--sample']), /Sample data/);
-  assert.match(run(['--db', dbPath]), /Value lost \$1,234/);
+  await checkViewer(['--db', dbPath], null);
   assert.match(run(['--db', join(temp, 'missing.db')], 1), /No tracer database/);
-  if (windows) {
-    assert.match(run([]), /Value lost \$1,234/);
-  } else {
-    assert.match(run([], 1), /Provide a tracer database/);
-  }
+  if (windows) await checkViewer([], null);
+  else assert.match(run([], 1), /Provide a tracer database/);
   assert.deepEqual(readFileSync(dbPath), before);
 
-  const migratedDb = new DatabaseSync(dbPath);
-  try {
-    migratedDb.exec(readFileSync(new URL('../database/migration-001.sql', import.meta.url), 'utf8'));
-  } finally {
-    migratedDb.close();
-  }
-
+  writeDatabase(db => {
+    db.exec(readFileSync(new URL('../database/migration-001.sql', import.meta.url), 'utf8'));
+    db.exec("UPDATE players SET last_color = '#aabbcc' WHERE steam_id = '123'");
+  });
   const migrated = readFileSync(dbPath);
-  assert.match(run(['--db', dbPath]), /Value lost \$1,234/);
+  await checkViewer(['--db', dbPath], '#aabbcc');
   assert.deepEqual(readFileSync(dbPath), migrated);
 } finally {
   rmSync(temp, { recursive: true });

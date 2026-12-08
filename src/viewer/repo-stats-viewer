@@ -6,4 +6,4 @@ case $0 in
     *) directory=. ;;
 esac
 root=$(CDPATH='' cd -- "${directory:-/}" && pwd)
-exec "$root/runtime/node" "$root/app/journal.mjs" "$@"
+exec "$root/runtime/node" "$root/app/server.mjs" "$@"

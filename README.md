@@ -3,7 +3,7 @@
 ## Repository layout
 
 - [Recorder](src/recorder) contains the Windows BepInEx plugin that captures gameplay and writes statistics to SQLite.
-- [Viewer](src/viewer) contains the terminal app that reads the database and displays statistics.
+- [Viewer](src/viewer) contains the React web app and local server that reads the database and displays statistics.
 - [Database](src/database) contains the SQLite schema and migrations. The recorder embeds these files in its DLL, and the viewer release smoke test uses them to create its test database.
 
 ## Product vision
@@ -64,9 +64,9 @@ A C# plugin using BepInEx and Harmony that captures gameplay events and persists
 
 ## Stats viewer
 
-The [run journal](src/viewer/README.md) shows player and crew statistics across career, run, and round views in the terminal. Download the Windows x64 ZIP or Linux x64 tarball from GitHub Releases and extract it. Both include the runtime and dependencies.
+The [web viewer](src/viewer/README.md) opens player and crew profiles in your browser using the local recorder database. Download and extract the Windows x64 ZIP or Linux x64 tarball from GitHub Releases. Both include the Node runtime and the built web app.
 
-On Windows, run `./repo-stats-viewer.cmd` in PowerShell from the extracted folder to open the local tracer database. On Linux, run `./repo-stats-viewer --db /path/to/stats.db` with a copied or mounted tracer database. Use `--sample` on either platform to explore without a database. The tracer records gameplay on Windows.
+On Windows, run `./repo-stats-viewer.cmd` from the extracted folder to open the local tracer database. On Linux, run `./repo-stats-viewer --db /path/to/stats.db` with a copied or mounted tracer database.
 
 ## Future possibilities
 
