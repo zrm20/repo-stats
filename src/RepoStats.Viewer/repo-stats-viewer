@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+unset NODE_OPTIONS NODE_PATH
+case $0 in
+    */*) directory=${0%/*} ;;
+    *) directory=. ;;
+esac
+root=$(CDPATH='' cd -- "${directory:-/}" && pwd)
+exec "$root/runtime/node" "$root/app/journal.mjs" "$@"

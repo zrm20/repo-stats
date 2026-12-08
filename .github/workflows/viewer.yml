@@ -1,0 +1,78 @@
+name: Viewer
+
+on:
+  push:
+    paths:
+      - 'src/RepoStats.Viewer/**'
+      - 'src/RepoStats.Tracer/RoundStore.cs'
+      - '.github/workflows/viewer.yml'
+    tags:
+      - 'viewer-v*'
+  pull_request:
+    paths:
+      - 'src/RepoStats.Viewer/**'
+      - 'src/RepoStats.Tracer/RoundStore.cs'
+      - '.github/workflows/viewer.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      matrix:
+        include:
+          - runner: windows-latest
+            target: windows-x64
+            extension: zip
+            launcher: repo-stats-viewer.cmd
+          - runner: ubuntu-22.04
+            target: linux-x64
+            extension: tar.gz
+            launcher: repo-stats-viewer
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+      - name: Package viewer
+        shell: pwsh
+        run: ./src/RepoStats.Viewer/package-release.ps1 -OutputDirectory dist
+      - name: Smoke test the extracted release
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+          EXTENSION: ${{ matrix.extension }}
+          LAUNCHER: ${{ matrix.launcher }}
+        run: |
+          $name = "repo-stats-viewer-$env:TARGET"
+          New-Item -ItemType Directory extracted | Out-Null
+          $archive = "dist/$name.$env:EXTENSION"
+          tar -xf $archive -C extracted
+          if ($LASTEXITCODE -ne 0) { throw 'Archive extraction failed.' }
+          $launcher = Join-Path (Resolve-Path "extracted/$name").Path $env:LAUNCHER
+          node ./src/RepoStats.Viewer/smoke-release.mjs $launcher
+          if ($LASTEXITCODE -ne 0) { throw 'Viewer smoke test failed.' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: repo-stats-viewer-${{ matrix.target }}
+          path: dist/repo-stats-viewer-${{ matrix.target }}.${{ matrix.extension }}
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/viewer-v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish viewer archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes dist/*

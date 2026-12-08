@@ -1,0 +1,21 @@
+{
+  "runs": [
+    {"id":"R-104","date":"2026-12-06","crew":["Alex","Morgan","Sam"],"rounds":[
+      {"map":"Headman Manor","cleared":true,"loss":650,"players":[["Alex",420,30,3,0],["Morgan",280,60,2,0],["Sam",160,45,1,0]]},
+      {"map":"Swiftbroom Academy","cleared":true,"loss":1850,"players":[["Alex",330,80,2,0],["Morgan",510,40,4,0],["Sam",90,100,0,1]]},
+      {"map":"McJannek Station","cleared":false,"loss":3270,"players":[["Alex",160,120,1,1],["Morgan",220,110,2,1],["Sam",300,140,2,1]]}
+    ]},
+    {"id":"R-103","date":"2026-12-04","crew":["Alex","Morgan"],"rounds":[
+      {"map":"McJannek Station","cleared":true,"loss":400,"players":[["Alex",290,20,2,0],["Morgan",340,30,3,0]]},
+      {"map":"Headman Manor","cleared":false,"loss":2200,"players":[["Alex",380,110,3,1],["Morgan",200,120,1,1]]}
+    ]},
+    {"id":"R-102","date":"2026-12-02","crew":["Morgan","Alex","Sam"],"rounds":[
+      {"map":"Swiftbroom Academy","cleared":true,"loss":940,"players":[["Alex",500,50,4,0],["Morgan",270,80,2,0],["Sam",240,45,2,0]]},
+      {"map":"Headman Manor","cleared":false,"loss":1680,"players":[["Alex",230,110,2,1],["Morgan",310,110,2,1],["Sam",200,120,1,1]]}
+    ]},
+    {"id":"R-101","date":"2026-11-29","crew":["Sam","Jules"],"rounds":[
+      {"map":"Headman Manor","cleared":true,"loss":120,"players":[["Sam",300,30,2,0],["Jules",400,20,3,0]]},
+      {"map":"Swiftbroom Academy","cleared":false,"loss":3000,"players":[["Sam",280,120,2,1],["Jules",150,100,1,1]]}
+    ]}
+  ]
+}

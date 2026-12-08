@@ -56,9 +56,14 @@ A C# plugin using BepInEx and Harmony that captures gameplay events and persists
 - Understand player identity and run lifecycle.
 - Evaluate existing libraries and mods for reusable functionality.
 
+## Stats viewer
+
+The [run journal](src/RepoStats.Viewer/README.md) shows player and crew statistics across career, run, and round views in the terminal. Download the Windows x64 ZIP or Linux x64 tarball from GitHub Releases and extract it. Both include the runtime and dependencies.
+
+On Windows, run `./repo-stats-viewer.cmd` in PowerShell from the extracted folder to open the local tracer database. On Linux, run `./repo-stats-viewer --db /path/to/stats.db` with a copied or mounted tracer database. Use `--sample` on either platform to explore without a database. The tracer records gameplay on Windows.
+
 ## Future possibilities
 
-- Web-based statistics dashboard
 - Player leaderboards
 - Historical run comparisons
 - Shared persistence across hosts
@@ -118,3 +123,32 @@ dotnet build src/RepoStats.Tracer -c Release
 If the machine is offline, add `-p:NuGetAudit=false`. This project uses local DLL references and has no NuGet package dependencies.
 
 The build writes `src/RepoStats.Tracer/bin/Release/netstandard2.1/RepoStats.Tracer.dll`. Install that DLL on the host.
+
+### SQLite persistence on Windows
+
+When the tracer observes entry into a playable level, it creates
+`%LOCALAPPDATA%\RepoStats\stats.db` on the recording host. The plugin uses Windows'
+built-in SQLite library. Install the tracer DLL as described above.
+
+The database stores runs, rounds, Steam player identities, observed player registration
+per round, and valuable-loss events. A valuable's last grabber is stored as evidence.
+The actor field stays empty until responsibility can be established. The totals represent
+observed `BreakRPC` loss amounts. Destruction accounting, enemy combat, and multiplayer
+roster coverage still need gameplay validation.
+
+Open the database in a SQLite reader to inspect the saved recaps. For example:
+
+```sql
+SELECT level, round_number, outcome, value_loss_events, observed_value_loss
+FROM round_value_recaps
+ORDER BY started_at DESC;
+```
+
+A normal exit marks any active run and round as interrupted. After an abrupt exit, their
+saved data remains available, with the end time and outcome unset. The database is local
+to the recording host. Existing tracer logs remain available for diagnostics.
+
+`players.last_color` shows the most recent body color recorded during play.
+`round_players.character_color` shows the last body color observed in that round.
+Both use `#RRGGBB`. Existing databases add these columns on the next playable round,
+and older records leave them blank.
