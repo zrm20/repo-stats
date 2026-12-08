@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using BepInEx;
 using HarmonyLib;
@@ -13,7 +14,7 @@ namespace RepoStats.Tracer;
 public sealed class TracerPlugin : BaseUnityPlugin
 {
     private const string Id = "repo-stats.tracer";
-    private const string Version = "0.1.0";
+    private const string Version = "0.1.2";
     private const BindingFlags TargetFlags = BindingFlags.Instance | BindingFlags.Public |
         BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
     private static TracerPlugin? active;
@@ -25,6 +26,7 @@ public sealed class TracerPlugin : BaseUnityPlugin
     private Harmony? harmony;
     private Func<bool>? isHost;
     private long sequence;
+    private RoundStore? roundStore;
 
     private void Awake()
     {
@@ -133,7 +135,7 @@ public sealed class TracerPlugin : BaseUnityPlugin
         }
     }
 
-    private static void CaptureAfter(MethodBase __originalMethod, object __instance, Observation? __state)
+    private static void CaptureAfter(MethodBase __originalMethod, object __instance, object[] __args, Observation? __state)
     {
         if (__state == null || active is not TracerPlugin tracer)
             return;
@@ -143,11 +145,74 @@ public sealed class TracerPlugin : BaseUnityPlugin
             TraceFields.Capture(__originalMethod, __instance, __state.Fields, "after");
             string hook = $"{__originalMethod.DeclaringType?.Name}.{__originalMethod.Name}";
             tracer.Write(hook, __state.Fields.ToString(), __state.StartedAt);
+            tracer.RecordRoundStats(hook, __instance, __args, __state.StartedAt);
         }
         catch (Exception error)
         {
             tracer.WriteCaptureError(__originalMethod, error);
         }
+    }
+
+    private void RecordRoundStats(string hook, object instance, object[] args, DateTime startedAt)
+    {
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            return;
+
+        try
+        {
+            switch (hook)
+            {
+                case "RunManager.ChangeLevel" when args.Length == 3 &&
+                    TraceFields.Read(instance, "restarting") is true:
+                    string? level = args[2]?.ToString() == "RunLevel"
+                        ? (TraceFields.Read(instance, "levelCurrent") as UnityEngine.Object)?.name
+                        : null;
+                    if (level != null)
+                        roundStore ??= OpenRoundStore();
+                    roundStore?.ChangeLevel(level, args[0] is true, args[1] is true, startedAt);
+                    break;
+                case "RunManager.ResetProgress":
+                    roundStore?.EndRun("reset", "interrupted", startedAt);
+                    break;
+                case "LevelGenerator.Start":
+                    roundStore?.StartRound(startedAt);
+                    break;
+                case "PlayerAvatar.AddToStatsManagerForced" when args.Length == 2:
+                    roundStore?.RecordPlayer(args[1] as string, args[0] as string,
+                        TraceFields.CharacterColor(instance));
+                    break;
+                case "PlayerCosmetics.SetupColorsLogic":
+                case "PlayerCosmetics.SetupColorsAllLogic":
+                    if (roundStore != null && TraceFields.ColorAvatar(instance) is object avatar &&
+                        TraceFields.CharacterColor(avatar) is string color)
+                    {
+                        roundStore.RecordPlayer(TraceFields.Read(avatar, "steamID") as string,
+                            TraceFields.Read(avatar, "playerName") as string, color);
+                    }
+                    break;
+                case "PhysGrabObjectImpactDetector.BreakRPC" when args.Length == 5 &&
+                    args[0] is float amount && args[3] is true && roundStore != null:
+                    object? grabber = TraceFields.LastGrabber(instance);
+                    roundStore.RecordValueLoss(amount, TraceFields.Read(grabber, "steamID") as string,
+                        TraceFields.Read(grabber, "playerName") as string, startedAt);
+                    break;
+            }
+        }
+        catch (Exception error)
+        {
+            Logger.LogWarning($"Stats database could not record {hook}: {error.Message}");
+        }
+    }
+
+    private RoundStore OpenRoundStore()
+    {
+        string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "RepoStats");
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, "stats.db");
+        var store = new RoundStore(path);
+        Logger.LogInfo($"Stats database: {path}");
+        return store;
     }
 
     private void WriteCaptureError(MethodBase method, Exception error)
@@ -188,6 +253,19 @@ public sealed class TracerPlugin : BaseUnityPlugin
         }
         finally
         {
+            try
+            {
+                roundStore?.EndRun("interrupted", "interrupted", DateTime.UtcNow);
+            }
+            catch (Exception error)
+            {
+                Logger.LogWarning($"Stats database could not close the run: {error.Message}");
+            }
+            finally
+            {
+                roundStore?.Dispose();
+            }
+
             Write("session.end", "");
             CloseLog();
         }

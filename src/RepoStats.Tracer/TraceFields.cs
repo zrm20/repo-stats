@@ -16,6 +16,8 @@ internal static class TraceFields
     {
         "PlayerAvatar.Start",
         "PlayerAvatar.AddToStatsManagerForced",
+        "PlayerCosmetics.SetupColorsLogic",
+        "PlayerCosmetics.SetupColorsAllLogic",
         "PlayerAvatar.PlayerDeath",
         "PlayerAvatar.PlayerDeathRPC",
         "PlayerAvatar.ReviveRPC",
@@ -45,6 +47,7 @@ internal static class TraceFields
     };
 
     private static readonly Dictionary<(Type Type, string Name), MemberInfo?> Members = new();
+    private static readonly FieldInfo? MetaManagerInstance = AccessTools.TypeByName("MetaManager")?.GetField("instance", AccessTools.all);
     private static readonly Type? ValuableType = AccessTools.TypeByName("ValuableObject");
     private static readonly Type? GrabObjectType = AccessTools.TypeByName("PhysGrabObject");
     private static readonly MethodInfo? EnemyFromIndex =
@@ -57,8 +60,7 @@ internal static class TraceFields
         object? valuable = type switch
         {
             "ValuableObject" => instance,
-            "PhysGrabObjectImpactDetector" => Read(instance, "valuableObject") ??
-                FindComponent(instance, ValuableType),
+            "PhysGrabObjectImpactDetector" => FindValuable(instance),
             "PhysGrabObject" => FindComponent(instance, ValuableType),
             _ => null,
         };
@@ -184,7 +186,36 @@ internal static class TraceFields
         }
     }
 
-    private static object? Read(object? instance, string name)
+    internal static object? ColorAvatar(object cosmetics)
+    {
+        object? avatar = Read(Read(cosmetics, "playerAvatarVisuals"), "playerAvatar");
+        return ReferenceEquals(Read(avatar, "playerCosmetics"), cosmetics) ? avatar : null;
+    }
+
+    internal static string? CharacterColor(object avatar)
+    {
+        // SemiFunc.PlayerGetColorMain uses the palette index in body slot 5.
+        // The game initializes the slot to -1 until cosmetics arrive.
+        const int bodySlot = 5;
+        object? cosmetics = Read(avatar, "playerCosmetics");
+        if (Read(cosmetics, "colorsEquipped") is not int[] equipped || equipped.Length <= bodySlot)
+            return null;
+
+        int index = equipped[bodySlot];
+        if (index < 0 || Read(MetaManagerInstance?.GetValue(null), "colors") is not System.Collections.IList palette ||
+            index >= palette.Count || Read(palette[index], "color") is not Color color)
+            return null;
+
+        return "#" + ColorUtility.ToHtmlStringRGB(color);
+    }
+
+    internal static object? LastGrabber(object impactDetector) =>
+        Read(FindComponent(FindValuable(impactDetector), GrabObjectType), "lastPlayerGrabbing");
+
+    private static object? FindValuable(object impactDetector) =>
+        Read(impactDetector, "valuableObject") ?? FindComponent(impactDetector, ValuableType);
+
+    internal static object? Read(object? instance, string name)
     {
         if (!IsPresent(instance))
             return null;
