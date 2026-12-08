@@ -106,6 +106,18 @@ internal sealed class RoundStore : IDisposable
         ");
     }
 
+    internal void RecordEnemyEvent(string kind, string? enemyName, DateTime time)
+    {
+        if (roundId == null)
+            return;
+
+        db.Execute($@"
+            INSERT INTO enemy_events (round_id, occurred_at, kind, enemy_name)
+            VALUES ({Literal(roundId)}, {Timestamp(time)}, {Literal(kind)},
+                    {Literal(string.IsNullOrWhiteSpace(enemyName) ? null : enemyName)});
+        ");
+    }
+
     internal void EndRun(string runOutcome, string roundOutcome, DateTime time)
     {
         if (runId != null)

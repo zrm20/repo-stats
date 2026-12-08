@@ -127,7 +127,15 @@ public sealed class TracerPlugin : BaseUnityPlugin
             for (int i = 0; i < __args.Length; i++)
                 TraceFields.AddArgument(fields, $"arg.{names[i]}", __args[i]);
 
-            __state = new Observation(DateTime.UtcNow, fields);
+            bool wasAlive = __originalMethod.DeclaringType?.Name switch
+            {
+                "PlayerAvatar" when __originalMethod.Name == "PlayerDeathRPC" =>
+                    TraceFields.Read(__instance, "deadSet") is false,
+                "EnemyHealth" when __originalMethod.Name == "DeathImpulseRPC" =>
+                    TraceFields.Read(__instance, "dead") is false,
+                _ => false
+            };
+            __state = new Observation(DateTime.UtcNow, fields, wasAlive);
         }
         catch (Exception error)
         {
@@ -145,7 +153,7 @@ public sealed class TracerPlugin : BaseUnityPlugin
             TraceFields.Capture(__originalMethod, __instance, __state.Fields, "after");
             string hook = $"{__originalMethod.DeclaringType?.Name}.{__originalMethod.Name}";
             tracer.Write(hook, __state.Fields.ToString(), __state.StartedAt);
-            tracer.RecordRoundStats(hook, __instance, __args, __state.StartedAt);
+            tracer.RecordRoundStats(hook, __instance, __args, __state);
         }
         catch (Exception error)
         {
@@ -153,13 +161,14 @@ public sealed class TracerPlugin : BaseUnityPlugin
         }
     }
 
-    private void RecordRoundStats(string hook, object instance, object[] args, DateTime startedAt)
+    private void RecordRoundStats(string hook, object instance, object[] args, Observation observation)
     {
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             return;
 
         try
         {
+            DateTime startedAt = observation.StartedAt;
             switch (hook)
             {
                 case "RunManager.ChangeLevel" when args.Length == 3 &&
@@ -189,6 +198,15 @@ public sealed class TracerPlugin : BaseUnityPlugin
                         roundStore.RecordPlayer(TraceFields.Read(avatar, "steamID") as string,
                             TraceFields.Read(avatar, "playerName") as string, color);
                     }
+                    break;
+                case "EnemyHealth.DeathImpulseRPC" when roundStore != null && observation.WasAlive &&
+                    TraceFields.Read(instance, "dead") is true:
+                    roundStore.RecordEnemyEvent("enemy_death",
+                        TraceFields.EnemyName(TraceFields.Read(instance, "enemy")), startedAt);
+                    break;
+                case "PlayerAvatar.PlayerDeathRPC" when roundStore != null && observation.WasAlive &&
+                    args.Length > 0 && args[0] is int enemyIndex && TraceFields.Read(instance, "deadSet") is true:
+                    roundStore.RecordEnemyEvent("player_death", TraceFields.EnemyNameFromIndex(enemyIndex), startedAt);
                     break;
                 case "PhysGrabObjectImpactDetector.BreakRPC" when args.Length == 5 &&
                     args[0] is float amount && args[3] is true && roundStore != null:
@@ -292,13 +310,15 @@ public sealed class TracerPlugin : BaseUnityPlugin
 
     private sealed class Observation
     {
-        public Observation(DateTime startedAt, StringBuilder fields)
+        public Observation(DateTime startedAt, StringBuilder fields, bool wasAlive)
         {
             StartedAt = startedAt;
             Fields = fields;
+            WasAlive = wasAlive;
         }
 
         public DateTime StartedAt { get; }
         public StringBuilder Fields { get; }
+        public bool WasAlive { get; }
     }
 }

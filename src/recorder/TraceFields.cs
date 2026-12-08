@@ -24,6 +24,7 @@ internal static class TraceFields
         "PlayerHealth.Hurt",
         "PlayerHealth.HurtOther",
         "PlayerHealth.UpdateHealthRPC",
+        "ItemGun.ShootRPC",
         "HurtCollider.EnemyHurt",
         "EnemyHealth.Hurt",
         "EnemyHealth.HurtRPC",
@@ -85,6 +86,10 @@ internal static class TraceFields
             case "PlayerHealth":
                 AddPlayer(fields, $"{phase}.player", Read(instance, "playerAvatar"));
                 AddMembers(fields, phase, instance, "health", "maxHealth", "healthSet");
+                break;
+            case "ItemGun":
+                object? gunGrabObject = Read(instance, "physGrabObject");
+                AddPlayer(fields, $"{phase}.lastGrabber", Read(gunGrabObject, "lastPlayerGrabbing"));
                 break;
             case "EnemyHealth":
                 AddMembers(fields, phase, instance, "healthCurrent", "health", "dead", "deadImpulse");
@@ -159,6 +164,25 @@ internal static class TraceFields
         AddNetworkId(fields, key, enemy);
         AddMembers(fields, key, Read(enemy, "EnemyParent") ?? Read(enemy, "enemyParent"),
             "enemyName", "enemyIndex");
+    }
+
+    internal static string? EnemyName(object? enemy) =>
+        Read(Read(enemy, "EnemyParent") ?? Read(enemy, "enemyParent"), "enemyName") as string;
+
+    internal static string? EnemyNameFromIndex(int index)
+    {
+        if (index < 0)
+            return null;
+
+        try
+        {
+            return EnemyName(EnemyFromIndex?.Invoke(null, new object[] { index }));
+        }
+        catch (TargetInvocationException)
+        {
+            // The game could not resolve the enemy. Keep the death without attribution.
+            return null;
+        }
     }
 
     private static void AddPlayer(StringBuilder fields, string key, object? player)

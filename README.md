@@ -109,6 +109,8 @@ Bash and Zsh can follow the file wherever it is accessible, including a mounted 
 
 Look for `hook=tracer.ready` and its installed count. `hook.missing` means the method name was absent on that build. `hook.failed` means the patch could not be installed. Gameplay lines show the callback name, entry timestamp, arguments, and any available state before and after the call. `session` and `seq` identify individual lines. A damage argument describes what the callback received, and a health or value change shows what the tracer observed on the object. One gameplay action can produce several lines.
 
+Firearms that use `ItemGun` are traced through `hook=ItemGun.ShootRPC`. The log includes the gun object, its network ID, the RPC sender actor number, and the last grabber when available. Check host and guest shots, including misses and dry fires, before using these observations for per-player shot counts.
+
 For a first run, host with one unmodded guest. Have both players hit an enemy and take damage, then break a valuable and finish a level. Make a note of who did each action and compare that sequence with the host log.
 
 ### Build from source
@@ -137,7 +139,7 @@ When the tracer observes entry into a playable level, it creates
 built-in SQLite library. Install the tracer DLL as described above.
 
 The database stores runs, rounds, Steam player identities, observed player registration
-per round, and valuable-loss events. A valuable's last grabber is stored as evidence.
+per round, valuable-loss events, enemy deaths, and player deaths. A valuable's last grabber is stored as evidence.
 The actor field stays empty until responsibility can be established. The totals represent
 observed `BreakRPC` loss amounts. Destruction accounting, enemy combat, and multiplayer
 roster coverage still need gameplay validation.
@@ -148,6 +150,16 @@ Open the database in a SQLite reader to inspect the saved recaps. For example:
 SELECT level, round_number, outcome, value_loss_events, observed_value_loss
 FROM round_value_recaps
 ORDER BY started_at DESC;
+```
+
+`round_enemy_recaps` reports player kills and enemy deaths by round and enemy type.
+A blank enemy name means the game supplied no resolvable enemy for that event.
+The tracer records these counts from observed death state changes in new rounds.
+
+```sql
+SELECT round_id, enemy_name, player_kills, enemy_deaths
+FROM round_enemy_recaps
+ORDER BY round_id, enemy_name;
 ```
 
 A normal exit marks any active run and round as interrupted. After an abrupt exit, their
