@@ -7,6 +7,7 @@
     <TracerReferences Condition="'$(TracerReferences)' == ''">$(MSBuildThisFileDirectory)../../refs</TracerReferences>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../database/*.sql" LogicalName="%(Filename)%(Extension)" />
     <Reference Include="BepInEx" HintPath="$(TracerReferences)/BepInEx.dll" Private="false" />
     <Reference Include="0Harmony" HintPath="$(TracerReferences)/0Harmony.dll" Private="false" />
     <Reference Include="UnityEngine" HintPath="$(TracerReferences)/UnityEngine.dll" Private="false" />

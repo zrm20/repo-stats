@@ -30,11 +30,9 @@ function run(args, expectedExitCode = 0) {
 
 try {
   mkdirSync(dbDirectory);
-  const tracer = readFileSync(new URL('../RepoStats.Tracer/RoundStore.cs', import.meta.url), 'utf8');
-  const schema = tracer.match(/db\.Execute\(@"\s*(CREATE TABLE[\s\S]*?)"\);/)[1];
   const db = new DatabaseSync(dbPath);
   try {
-    db.exec(schema);
+    db.exec(readFileSync(new URL('../database/schema.sql', import.meta.url), 'utf8'));
     db.exec(`
       INSERT INTO players VALUES ('123', 'Test Player');
       INSERT INTO runs (id, started_at) VALUES ('run-1', '2025-01-01');
@@ -57,6 +55,17 @@ try {
     assert.match(run([], 1), /Provide a tracer database/);
   }
   assert.deepEqual(readFileSync(dbPath), before);
+
+  const migratedDb = new DatabaseSync(dbPath);
+  try {
+    migratedDb.exec(readFileSync(new URL('../database/migration-001.sql', import.meta.url), 'utf8'));
+  } finally {
+    migratedDb.close();
+  }
+
+  const migrated = readFileSync(dbPath);
+  assert.match(run(['--db', dbPath]), /Value lost \$1,234/);
+  assert.deepEqual(readFileSync(dbPath), migrated);
 } finally {
   rmSync(temp, { recursive: true });
 }

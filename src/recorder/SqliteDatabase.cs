@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -28,6 +29,14 @@ internal sealed class SqliteDatabase : IDisposable
     internal void Execute(string sql)
     {
         Check(sqlite3_exec(handle, Utf8(sql), IntPtr.Zero, IntPtr.Zero, IntPtr.Zero));
+    }
+
+    internal void ExecuteResource(string filename)
+    {
+        using Stream stream = typeof(SqliteDatabase).Assembly.GetManifestResourceStream(filename)
+            ?? throw new InvalidOperationException($"Missing SQLite resource: {filename}");
+        using var reader = new StreamReader(stream);
+        Execute(reader.ReadToEnd());
     }
 
     internal int SchemaVersion()

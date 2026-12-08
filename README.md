@@ -1,5 +1,11 @@
 # R.E.P.O. Statistics Mod
 
+## Repository layout
+
+- [Recorder](src/recorder) contains the Windows BepInEx plugin that captures gameplay and writes statistics to SQLite.
+- [Viewer](src/viewer) contains the terminal app that reads the database and displays statistics.
+- [Database](src/database) contains the SQLite schema and migrations. The recorder embeds these files in its DLL, and the viewer release smoke test uses them to create its test database.
+
 ## Product vision
 
 Build a passive statistics collection mod for R.E.P.O. that records multiplayer gameplay and provides meaningful short-term and lifetime statistics without altering gameplay.
@@ -58,7 +64,7 @@ A C# plugin using BepInEx and Harmony that captures gameplay events and persists
 
 ## Stats viewer
 
-The [run journal](src/RepoStats.Viewer/README.md) shows player and crew statistics across career, run, and round views in the terminal. Download the Windows x64 ZIP or Linux x64 tarball from GitHub Releases and extract it. Both include the runtime and dependencies.
+The [run journal](src/viewer/README.md) shows player and crew statistics across career, run, and round views in the terminal. Download the Windows x64 ZIP or Linux x64 tarball from GitHub Releases and extract it. Both include the runtime and dependencies.
 
 On Windows, run `./repo-stats-viewer.cmd` in PowerShell from the extracted folder to open the local tracer database. On Linux, run `./repo-stats-viewer --db /path/to/stats.db` with a copied or mounted tracer database. Use `--sample` on either platform to explore without a database. The tracer records gameplay on Windows.
 
@@ -117,12 +123,12 @@ Use the .NET 8 SDK or newer on macOS, Windows, or Linux. Create a `refs` folder 
 You can copy these references from the PC to the Mac once and reuse them. The tracer finds game methods at runtime, so compilation does not require `Assembly-CSharp.dll`.
 
 ```sh
-dotnet build src/RepoStats.Tracer -c Release
+dotnet build src/recorder -c Release
 ```
 
 If the machine is offline, add `-p:NuGetAudit=false`. This project uses local DLL references and has no NuGet package dependencies.
 
-The build writes `src/RepoStats.Tracer/bin/Release/netstandard2.1/RepoStats.Tracer.dll`. Install that DLL on the host.
+The build writes `src/recorder/bin/Release/netstandard2.1/RepoStats.Tracer.dll`. Install that DLL on the host.
 
 ### SQLite persistence on Windows
 
