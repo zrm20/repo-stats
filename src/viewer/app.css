@@ -10,28 +10,30 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
-button, select { font: inherit; color: inherit; }
-button, select { cursor: pointer; }
-button:focus-visible, select:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+a { color: var(--accent); text-underline-offset: 3px; }
 .masthead {
   background: #171b16;
   border-top: 5px solid var(--accent);
   border-bottom: 1px solid var(--border);
 }
 .masthead-inner, main { max-width: 1200px; margin: auto; padding-inline: clamp(16px, 4vw, 48px); }
-.masthead-inner, .controls { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; }
+.masthead-inner { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; }
 .masthead-inner { padding-block: 16px; }
 .wordmark { font: 900 1.6rem/1 system-ui, sans-serif; letter-spacing: .04em; }
 .wordmark strong { color: var(--accent); }
 main { padding-block: 27px 52px; }
-.controls { margin-bottom: 20px; }
-nav { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--border); background: #171c17; }
+.masthead nav { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--border); background: #171c17; }
+.masthead nav a { padding: 8px 14px; color: inherit; font-weight: 650; text-decoration: none; }
+.masthead nav a:hover { background: var(--panel); }
+.masthead nav a[aria-current] { color: #151b0a; background: var(--accent); }
+.breadcrumbs { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 16px; }
+.breadcrumbs a + a::before { content: '/'; display: inline-block; margin-right: 12px; color: var(--muted); }
+.rounds { margin-top: 12px; }
 button { padding: 8px 14px; background: transparent; border: 1px solid transparent; font-weight: 650; }
 button:hover, .refresh { border-color: var(--border); background: var(--panel); }
-button[aria-pressed="true"] { color: #151b0a; background: var(--accent); }
 button:disabled { cursor: default; color: var(--muted); }
-.controls label { display: flex; gap: 10px; align-items: center; max-width: 100%; color: var(--muted); }
-select { min-width: 140px; width: min(48vw, 330px); padding: 8px; border: 1px solid var(--border); background: var(--panel); }
 .profile-header {
   display: flex; align-items: center; gap: clamp(14px, 4vw, 28px);
   padding: clamp(18px, 4vw, 36px); border: 1px solid var(--border); border-left: 4px solid var(--accent);

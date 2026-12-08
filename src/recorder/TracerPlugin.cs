@@ -25,6 +25,7 @@ public sealed class TracerPlugin : BaseUnityPlugin
     private StreamWriter? log;
     private Harmony? harmony;
     private Func<bool>? isHost;
+    private Func<bool>? isPlayableLevel;
     private long sequence;
     private RoundStore? roundStore;
 
@@ -47,6 +48,9 @@ public sealed class TracerPlugin : BaseUnityPlugin
                 Logger.LogWarning("Stats tracer disabled because it cannot identify the host.");
                 return;
             }
+
+            isPlayableLevel = AccessTools.Method("SemiFunc:RunIsLevel", Type.EmptyTypes)
+                ?.CreateDelegate(typeof(Func<bool>)) as Func<bool>;
 
             harmony = new Harmony(Id);
             int installed = 0;
@@ -173,7 +177,8 @@ public sealed class TracerPlugin : BaseUnityPlugin
             {
                 case "RunManager.ChangeLevel" when args.Length == 3 &&
                     TraceFields.Read(instance, "restarting") is true:
-                    string? level = args[2]?.ToString() == "RunLevel"
+                    bool playable = isPlayableLevel?.Invoke() ?? args[2]?.ToString() == "RunLevel";
+                    string? level = playable
                         ? (TraceFields.Read(instance, "levelCurrent") as UnityEngine.Object)?.name
                         : null;
                     if (level != null)

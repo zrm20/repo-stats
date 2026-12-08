@@ -12,8 +12,8 @@ type Crew = {
   id: string; members: string[]; runs: number; rounds: number; cleared: number;
   value: number; events: number; participation: Record<string, number>; kills: Ranking; deaths: Ranking;
 };
-type Profiles = { players: Player[]; crews: Crew[]; hasCombat: boolean };
-type View = 'player' | 'crew';
+type Profiles = { players: Player[]; crews: Crew[]; hasCombat: boolean; runs: Run[] };
+
 
 const count = new Intl.NumberFormat('en-US');
 const money = new Intl.NumberFormat('en-US', {
@@ -104,9 +104,100 @@ function Profile({ title, player, crew, players, hasCombat }: {
   </article>;
 }
 
+type PlayerStats = { rounds: number; value: number; events: number };
+type ScopeStats = {
+  value: number; events: number; cleared: number;
+  players: Record<string, PlayerStats>; kills: Ranking; deaths: Ranking;
+};
+type Round = { id: string; number: number; level: string; outcome: string | null; stats: ScopeStats };
+type Run = {
+  id: string; startedAt: string; lastPlayed: string; currentLevel: string | null;
+  outcome: string | null; stats: ScopeStats; rounds: Round[];
+};
+
+const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const formatDate = (value: string) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : dateTime.format(date);
+};
+const outcome = (value: string | null) => value?.replaceAll('_', ' ') ?? 'Open';
+const total = (ranking: Ranking) => ranking.reduce((sum, [, n]) => sum + n, 0);
+const route = (...parts: string[]) => '#/' + parts.map(encodeURIComponent).join('/');
+const readRoute = () => window.location.hash.slice(2).split('/').map(part => {
+  try { return decodeURIComponent(part); } catch { return part; }
+});
+const roundName = (round: Round) => `Round ${round.number} · ${round.level}`;
+
+function Overview({ scope, title, children }: { scope?: string; title: string; children?: ReactNode }) {
+  return <header className="profile-header">
+    <div>
+      {scope && <p className="scope">{scope}</p>}
+      <h1>{title}</h1>
+      {children && <p className="activity">{children}</p>}
+    </div>
+  </header>;
+}
+
+function ScopedStats({ run, round, runTitle, players, playerId, hasCombat }: {
+  run: Run; round?: Round; runTitle: string; players: Map<string, Player>;
+  playerId?: string; hasCombat: boolean;
+}) {
+  const stats = round?.stats ?? run.stats;
+  const base = round ? ['runs', run.id, 'round', round.id] : ['runs', run.id];
+  const player = playerId ? stats.players[playerId] : undefined;
+  const name = (id: string) => players.get(id)?.name ?? id;
+  const title = round ? roundName(round) : runTitle;
+  const combatCount = (ranking: Ranking) => hasCombat ? count.format(total(ranking)) : unavailable;
+
+  return <article>
+    <nav className="breadcrumbs" aria-label="Breadcrumb">
+      <a href={route('runs')}>Runs</a>
+      {(round || player) && <a href={route('runs', run.id)}>{runTitle}</a>}
+      {round && player && <a href={route(...base)}>{roundName(round)}</a>}
+    </nav>
+    <Overview scope={player ? 'Player stats' : round ? 'Round crew stats' : 'Run crew stats'} title={player && playerId ? name(playerId) : title}>
+      {player ? title : round ? outcome(round.outcome) : <>Started {formatDate(run.startedAt)} · Last played {formatDate(run.lastPlayed)} · {outcome(run.outcome)}</>}
+    </Overview>
+    {player ? <>
+      <dl className="metrics">
+        <Metric label="Rounds played" value={count.format(player.rounds)} detail={round ? outcome(round.outcome) : 'Recorded participation'} />
+        <Metric label="Last-grabber value lost" value={money.format(player.value)}
+          detail={`${count.format(player.events)} loss events with this player recorded as last grabber`} />
+      </dl>
+      <p className="status">Individual kills, deaths, and damage are unavailable in the tracer data.</p>
+    </> : <>
+      <dl className="metrics">
+        <Metric label={round ? 'Round outcome' : 'Rounds cleared'} value={round ? outcome(round.outcome) : `${count.format(stats.cleared)} / ${count.format(run.rounds.length)}`}
+          detail={round ? round.level : run.currentLevel ? `Latest level: ${run.currentLevel}` : 'No recorded level'} />
+        <Metric label="Enemy kills" value={combatCount(stats.kills)} detail={hasCombat ? 'Recorded enemy deaths' : 'Combat history unavailable'} />
+        <Metric label="Player deaths" value={combatCount(stats.deaths)} detail={hasCombat ? 'Recorded crew deaths' : 'Combat history unavailable'} />
+        <Metric label="Observed value lost" value={money.format(stats.value)} detail={`${count.format(stats.events)} recorded loss events`} />
+      </dl>
+      <Table title="Players" columns={['Player', 'Rounds played', 'Last-grabber value lost']}
+        rows={Object.entries(stats.players).map(([id, entry]) => [
+          <a href={route(...base, 'player', id)}>{name(id)}</a>, count.format(entry.rounds), money.format(entry.value)
+        ])} empty="No player participation recorded." />
+      <div className="rankings">
+        <Table title="Enemies killed" columns={['Enemy', 'Kills']} rows={stats.kills}
+          empty={hasCombat ? 'No enemy deaths recorded.' : 'Combat history unavailable.'} />
+        <Table title="Deaths by cause" columns={['Cause', 'Deaths']} rows={stats.deaths}
+          empty={hasCombat ? 'No player deaths recorded.' : 'Combat history unavailable.'} />
+      </div>
+      {!round && <div className="rounds">
+        <Table title="Rounds" columns={['Round', 'Outcome', 'Enemy kills', 'Player deaths', 'Value lost']}
+          rows={run.rounds.map(entry => [
+            <a href={route('runs', run.id, 'round', entry.id)}>{roundName(entry)}</a>,
+            outcome(entry.outcome), combatCount(entry.stats.kills), combatCount(entry.stats.deaths), money.format(entry.stats.value)
+          ])} footer={run.rounds.length ? ['Run total', `${stats.cleared} cleared`, combatCount(stats.kills),
+            combatCount(stats.deaths), money.format(stats.value)] : undefined}
+          empty={run.rounds.length ? undefined : 'No rounds recorded.'} />
+      </div>}
+    </>}
+  </article>;
+}
+
 function App() {
-  const [view, setView] = useState<View>('player');
-  const [selection, setSelection] = useState({ player: '', crew: '' });
+  const [[tab, id, scope, scopeId, roundScope, roundPlayerId], setLocation] = useState(readRoute);
   const [profiles, setProfiles] = useState<Profiles>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -120,47 +211,75 @@ function App() {
       if (!response.ok) throw new Error(data.error);
       setProfiles(data);
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Could not load profiles.');
+      setError(error instanceof Error ? error.message : 'Could not load stats.');
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    const followRoute = () => {
+      setLocation(readRoute());
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener('hashchange', followRoute);
+    return () => window.removeEventListener('hashchange', followRoute);
+  }, []);
+
+  const career = tab === 'career';
   const players = new Map(profiles?.players.map(player => [player.id, player]));
   const crews = profiles?.crews ?? [];
-  const crewName = (crew: Crew) => crew.members.map(id => players.get(id)?.name ?? id).join(', ');
-  const options = view === 'crew'
-    ? crews.map(crew => ({ id: crew.id, name: crewName(crew) }))
-    : profiles?.players ?? [];
-  const selected = options.find(option => option.id === selection[view]) ?? options[0];
+  const crewName = (members: string[]) => members.map(member => players.get(member)?.name ?? member).join(', ');
+  const selectedPlayer = id === 'player' ? players.get(scope) : undefined;
+  const selectedCrew = id === 'crew' ? crews.find(crew => crew.id === scope) : undefined;
+  const run = profiles?.runs.find(run => run.id === id);
+  const round = scope === 'round' ? run?.rounds.find(round => round.id === scopeId) : undefined;
+  const playerId = scope === 'round' && roundScope === 'player' ? roundPlayerId : scope === 'player' ? scopeId : undefined;
+  const runName = (entry: Run) => crewName(Object.keys(entry.stats.players)) || 'Run';
+  const validRun = run && (scope !== 'round' || round) && (!playerId || Object.hasOwn((round?.stats ?? run.stats).players, playerId));
 
   return <>
     <header className="masthead">
       <div className="masthead-inner">
         <span className="wordmark">R.E.P.O. <strong>STATS</strong></span>
+        <nav aria-label="Main">
+          <a href={route('runs')} aria-current={!career ? 'page' : undefined}>Runs</a>
+          <a href={route('career')} aria-current={career ? 'page' : undefined}>Career</a>
+        </nav>
         <button type="button" className="refresh" onClick={refresh} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button>
       </div>
     </header>
     <main aria-busy={loading}>
-      <div className="controls">
-        <nav aria-label="Profiles">
-          <button type="button" aria-pressed={view === 'player'} onClick={() => setView('player')}>Player profile</button>
-          <button type="button" aria-pressed={view === 'crew'} onClick={() => setView('crew')}>Crew profile</button>
-        </nav>
-        {selected && <label>{view === 'player' ? 'Player' : 'Crew'}
-          <select value={selected.id} onChange={event => setSelection({ ...selection, [view]: event.target.value })}>
-            {options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
-          </select>
-        </label>}
-      </div>
       {error && <p className="status error" role="alert">{error}</p>}
-      {selected && profiles
-        ? <Profile title={selected.name} player={view === 'player' ? players.get(selected.id) : undefined}
-          crew={view === 'crew' ? crews.find(crew => crew.id === selected.id) : undefined}
-          players={players} hasCombat={profiles.hasCombat} />
-        : !error && <p className="status" role="status">{loading ? 'Reading tracer database…'
-          : view === 'player' ? 'No players recorded yet.' : 'No crews with a recorded lineup yet.'}</p>}
+      {!profiles && loading && <p className="status" role="status">Reading tracer database…</p>}
+      {profiles && (career ? selectedPlayer || selectedCrew ? <>
+        <nav className="breadcrumbs" aria-label="Breadcrumb"><a href={route('career')}>Career</a></nav>
+        <Profile title={selectedPlayer?.name ?? crewName(selectedCrew?.members ?? [])}
+          player={selectedPlayer} crew={selectedCrew} players={players} hasCombat={profiles.hasCombat} />
+      </> : <>
+        <Overview title="Career" />
+        {id && <p className="status">The requested profile could not be found.</p>}
+        <div className="rankings">
+          <Table title="Players" columns={['Player', 'Runs', 'Rounds']} rows={profiles.players.map(player => [
+            <a href={route('career', 'player', player.id)}>{player.name}</a>, count.format(player.runs), count.format(player.rounds)
+          ])} empty="No players recorded yet." />
+          <Table title="Crews" columns={['Crew', 'Runs', 'Rounds']} rows={crews.map(crew => [
+            <a href={route('career', 'crew', crew.id)}>{crewName(crew.members)}</a>, count.format(crew.runs), count.format(crew.rounds)
+          ])} empty="No crews with a recorded lineup yet." />
+        </div>
+      </> : validRun ? <ScopedStats run={run} round={round} runTitle={runName(run)} players={players}
+        playerId={playerId} hasCombat={profiles.hasCombat} /> : <>
+        <Overview title="Runs" />
+        {id && <p className="status">The requested stats could not be found.</p>}
+        <div className="rounds">
+          <Table title="Recent runs" columns={['Crew', 'Started', 'Last played', 'Current level']}
+            rows={profiles.runs.map(entry => [
+              <a href={route('runs', entry.id)}>{runName(entry)}</a>,
+              formatDate(entry.startedAt), formatDate(entry.lastPlayed), entry.currentLevel ?? unavailable
+            ])} empty="No runs recorded yet." />
+        </div>
+      </>)}
     </main>
   </>;
 }
