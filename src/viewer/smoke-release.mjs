@@ -54,12 +54,15 @@ async function checkViewer(args, color) {
     }
     const response = await fetch(url + 'api/profiles', { signal });
     assert.equal(response.status, 200);
-    const { players, crews } = await response.json();
+    const { players, crews, runs } = await response.json();
     assert.deepEqual(players.find(player => player.id === '123'), {
       id: '123', name: 'Test Player', color, rounds: 3, runs: 2,
-      soloLoss: { runs: 1, events: 1, value: 1234 }
+      loss: { events: 2, value: 1734 },
+      deaths: color ? [['Test Enemy', 1]] : []
     });
-    assert.deepEqual(players.find(player => player.id === '456').soloLoss, { runs: 0, events: 0, value: 0 });
+    assert.deepEqual(players.find(player => player.id === '456').loss, { events: 0, value: 0 });
+    assert.deepEqual(runs.find(run => run.id === 'run-2').stats.players['123'].deaths,
+      color ? [['Test Enemy', 1]] : []);
     const solo = crews.find(crew => crew.members.length === 1);
     assert.equal(solo.value, 1234);
     assert.deepEqual(solo.kills, [['Test Enemy', 1]]);
@@ -95,7 +98,8 @@ try {
       "INSERT INTO runs (id, started_at) VALUES ('run-1', '2025-01-01');" +
       "INSERT INTO rounds VALUES ('round-1', 'run-1', 1, 'Test Map', '2025-01-01', '2025-01-01', 'completed');" +
       "INSERT INTO round_players VALUES ('round-1', '123');" +
-      "INSERT INTO events (round_id, occurred_at, kind, amount) VALUES ('round-1', '2025-01-01', 'valuable_loss', 1234);" +
+      "INSERT INTO events (round_id, occurred_at, kind, amount, last_grabber_id) VALUES " +
+        "('round-1', '2025-01-01', 'valuable_loss', 1234, '123');" +
       "INSERT INTO enemy_events (round_id, occurred_at, kind, enemy_name) VALUES " +
           "('round-1', '2025-01-01', 'enemy_death', 'Test Enemy'), ('round-1', '2025-01-01', 'player_death', NULL);" +
       "INSERT INTO players VALUES ('456', 'Second Player');" +
@@ -103,7 +107,8 @@ try {
       "INSERT INTO rounds VALUES ('round-2', 'run-2', 1, 'Test Map', '2025-01-02', '2025-01-02', 'completed'), " +
           "('round-3', 'run-2', 2, 'Test Map', '2025-01-02', '2025-01-02', 'completed');" +
       "INSERT INTO round_players VALUES ('round-2', '123'), ('round-3', '123'), ('round-3', '456');" +
-      "INSERT INTO events (round_id, occurred_at, kind, amount) VALUES ('round-2', '2025-01-02', 'valuable_loss', 500);"
+      "INSERT INTO events (round_id, occurred_at, kind, amount, last_grabber_id) VALUES " +
+        "('round-3', '2025-01-02', 'valuable_loss', 500, '123');"
     );
   });
 
@@ -117,7 +122,10 @@ try {
 
   writeDatabase(db => {
     db.exec(readFileSync(new URL('../database/migration-001.sql', import.meta.url), 'utf8'));
+    db.exec(readFileSync(new URL('../database/migration-002.sql', import.meta.url), 'utf8'));
     db.exec("UPDATE players SET last_color = '#aabbcc' WHERE steam_id = '123'");
+    db.exec("INSERT INTO enemy_events (round_id, occurred_at, kind, enemy_name, victim_steam_id) VALUES " +
+      "('round-3', '2025-01-02', 'player_death', 'Test Enemy', '123')");
   });
   const migrated = readFileSync(dbPath);
   await checkViewer(['--db', dbPath], '#aabbcc');

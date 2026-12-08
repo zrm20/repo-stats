@@ -35,13 +35,69 @@ internal sealed class RoundStore : IDisposable
         {
             db.ExecuteResource("migration-001.sql");
         }
+        if (db.SchemaVersion() == 1)
+        {
+            db.ExecuteResource("migration-002.sql");
+        }
+        if (db.SchemaVersion() == 2)
+        {
+            db.ExecuteResource("migration-003.sql");
+        }
     }
 
-    internal void ChangeLevel(string? playableLevel, bool completed, bool failed, DateTime time)
+    internal void RememberSave(string? saveFile)
     {
-        if (failed || playableLevel == null)
+        if (runId == null || string.IsNullOrWhiteSpace(saveFile))
+            return;
+        db.Execute($@"
+            UPDATE runs SET save_file = {Literal(saveFile)}
+            WHERE id = {Literal(runId)} AND save_file IS NULL;
+        ");
+    }
+
+    internal void ResumeRun(string saveFile, int levelsCompleted, DateTime time)
+    {
+        if (runId != null)
+            return;
+        string? resumedId = null;
+        int resumedRound = 0;
+        Transaction(() =>
+        {
+            string? savedRun = db.Scalar($@"
+                SELECT r.id FROM runs r
+                WHERE r.save_file = {Literal(saveFile)}
+                ORDER BY r.started_at DESC LIMIT 1;
+            ");
+            if (savedRun == null)
+                return;
+            string? outcome = db.Scalar($"SELECT outcome FROM runs WHERE id = {Literal(savedRun)};");
+            if (outcome is "failed" or "reset")
+                return;
+            string rounds = $"FROM rounds WHERE run_id = {Literal(savedRun)}";
+            int completed = int.Parse(db.Scalar($"SELECT COUNT(*) {rounds} AND outcome = 'completed';")!,
+                CultureInfo.InvariantCulture);
+            if (completed != levelsCompleted)
+                return;
+            int lastRound = int.Parse(db.Scalar($"SELECT MAX(round_number) {rounds};")!,
+                CultureInfo.InvariantCulture);
+            db.Execute($@"
+                UPDATE rounds SET ended_at = {Timestamp(time)}, outcome = 'interrupted'
+                WHERE run_id = {Literal(savedRun)} AND ended_at IS NULL;
+                UPDATE runs SET ended_at = NULL, outcome = NULL WHERE id = {Literal(savedRun)};
+            ");
+            resumedId = savedRun;
+            resumedRound = lastRound;
+        });
+        runId = resumedId;
+        roundNumber = resumedRound;
+    }
+
+    internal void ChangeLevel(string? playableLevel, bool betweenRounds, bool completed, bool failed, DateTime time)
+    {
+        if (failed || (playableLevel == null && !betweenRounds))
         {
             EndRun(failed ? "failed" : "left_playable_levels", Outcome(completed, failed), time);
+            return;
         }
         else if (roundId != null)
         {
@@ -52,7 +108,7 @@ internal sealed class RoundStore : IDisposable
         nextLevel = playableLevel;
     }
 
-    internal void StartRound(DateTime time)
+    internal void StartRound(DateTime time, string? saveFile)
     {
         if (nextLevel == null)
             return;
@@ -62,7 +118,7 @@ internal sealed class RoundStore : IDisposable
         int number = roundNumber + 1;
         string started = Timestamp(time);
         string createRun = runId == null
-            ? $"INSERT INTO runs (id, started_at) VALUES ({Literal(currentRun)}, {started});"
+            ? $"INSERT INTO runs (id, started_at, save_file) VALUES ({Literal(currentRun)}, {started}, {Literal(saveFile)});"
             : "";
         Transaction($@"
             {createRun}
@@ -106,15 +162,19 @@ internal sealed class RoundStore : IDisposable
         ");
     }
 
-    internal void RecordEnemyEvent(string kind, string? enemyName, DateTime time)
+    internal void RecordEnemyEvent(string kind, string? enemyName, DateTime time,
+        string? victimId = null, string? victimName = null)
     {
         if (roundId == null)
             return;
 
-        db.Execute($@"
-            INSERT INTO enemy_events (round_id, occurred_at, kind, enemy_name)
+        string? victim = IsSteamId(victimId) ? victimId : null;
+        string evidence = victim == null ? "" : UpsertPlayer(victim, victimName);
+        Transaction($@"
+            {evidence}
+            INSERT INTO enemy_events (round_id, occurred_at, kind, enemy_name, victim_steam_id)
             VALUES ({Literal(roundId)}, {Timestamp(time)}, {Literal(kind)},
-                    {Literal(string.IsNullOrWhiteSpace(enemyName) ? null : enemyName)});
+                    {Literal(string.IsNullOrWhiteSpace(enemyName) ? null : enemyName)}, {Literal(victim)});
         ");
     }
 

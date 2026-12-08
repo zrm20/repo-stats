@@ -15,17 +15,21 @@ public sealed class TracerPlugin : BaseUnityPlugin
 {
     private const string Id = "repo-stats.tracer";
     private const string Version = "0.1.2";
+    private static readonly TimeSpan EnemyCreditWindow = TimeSpan.FromSeconds(5);
     private const BindingFlags TargetFlags = BindingFlags.Instance | BindingFlags.Public |
         BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
     private static TracerPlugin? active;
 
     private readonly string session = Guid.NewGuid().ToString("N").Substring(0, 12);
     private readonly Dictionary<MethodBase, string[]> argumentNames = new();
+    private readonly Dictionary<object, (DateTime Time, string Enemy)> lastEnemyHits = new();
     private readonly object logLock = new();
     private StreamWriter? log;
     private Harmony? harmony;
     private Func<bool>? isHost;
     private Func<bool>? isPlayableLevel;
+    private FieldInfo? statsManagerInstance;
+    private string? loadedSave;
     private long sequence;
     private RoundStore? roundStore;
 
@@ -51,6 +55,7 @@ public sealed class TracerPlugin : BaseUnityPlugin
 
             isPlayableLevel = AccessTools.Method("SemiFunc:RunIsLevel", Type.EmptyTypes)
                 ?.CreateDelegate(typeof(Func<bool>)) as Func<bool>;
+            statsManagerInstance = AccessTools.TypeByName("StatsManager")?.GetField("instance", AccessTools.all);
 
             harmony = new Harmony(Id);
             int installed = 0;
@@ -139,7 +144,9 @@ public sealed class TracerPlugin : BaseUnityPlugin
                     TraceFields.Read(__instance, "dead") is false,
                 _ => false
             };
-            __state = new Observation(DateTime.UtcNow, fields, wasAlive);
+            int? healthBefore = __originalMethod.DeclaringType?.Name == "PlayerHealth" &&
+                __originalMethod.Name == "Hurt" ? TraceFields.Read(__instance, "health") as int? : null;
+            __state = new Observation(DateTime.UtcNow, fields, wasAlive, healthBefore);
         }
         catch (Exception error)
         {
@@ -177,19 +184,33 @@ public sealed class TracerPlugin : BaseUnityPlugin
             {
                 case "RunManager.ChangeLevel" when args.Length == 3 &&
                     TraceFields.Read(instance, "restarting") is true:
+                    lastEnemyHits.Clear();
                     bool playable = isPlayableLevel?.Invoke() ?? args[2]?.ToString() == "RunLevel";
-                    string? level = playable
-                        ? (TraceFields.Read(instance, "levelCurrent") as UnityEngine.Object)?.name
-                        : null;
-                    if (level != null)
+                    string? destination = (TraceFields.Read(instance, "levelCurrent") as UnityEngine.Object)?.name;
+                    bool betweenRounds = destination == "Level - Lobby" ||
+                        destination == "Level - Shop" || destination?.StartsWith("Level - Shop ", StringComparison.Ordinal) == true;
+                    if (playable && destination != null)
+                    {
                         roundStore ??= OpenRoundStore();
-                    roundStore?.ChangeLevel(level, args[0] is true, args[1] is true, startedAt);
+                        if (loadedSave != null && TraceFields.Read(instance, "levelsCompleted") is int completedLevels)
+                            roundStore.ResumeRun(loadedSave, completedLevels, startedAt);
+                        loadedSave = null;
+                    }
+                    roundStore?.RememberSave(CurrentSave());
+                    roundStore?.ChangeLevel(playable ? destination : null, betweenRounds,
+                        args[0] is true, args[1] is true, startedAt);
                     break;
                 case "RunManager.ResetProgress":
+                    lastEnemyHits.Clear();
+                    loadedSave = null;
                     roundStore?.EndRun("reset", "interrupted", startedAt);
                     break;
+                case "StatsManager.LoadGame":
+                    loadedSave = TraceFields.Read(instance, "saveFileCurrent") as string;
+                    break;
                 case "LevelGenerator.Start":
-                    roundStore?.StartRound(startedAt);
+                    lastEnemyHits.Clear();
+                    roundStore?.StartRound(startedAt, CurrentSave());
                     break;
                 case "PlayerAvatar.AddToStatsManagerForced" when args.Length == 2:
                     roundStore?.RecordPlayer(args[1] as string, args[0] as string,
@@ -209,9 +230,23 @@ public sealed class TracerPlugin : BaseUnityPlugin
                     roundStore.RecordEnemyEvent("enemy_death",
                         TraceFields.EnemyName(TraceFields.Read(instance, "enemy")), startedAt);
                     break;
-                case "PlayerAvatar.PlayerDeathRPC" when roundStore != null && observation.WasAlive &&
+                case "PlayerHealth.Hurt" when args.Length >= 3 && args[2] is int hurtEnemyIndex &&
+                    observation.HealthBefore is int healthBefore &&
+                    TraceFields.Read(instance, "health") is int healthAfter && healthAfter > 0 &&
+                    healthAfter < healthBefore && TraceFields.Read(instance, "playerAvatar") is object hurtAvatar:
+                    string? attacker = TraceFields.EnemyNameFromIndex(hurtEnemyIndex);
+                    if (!string.IsNullOrWhiteSpace(attacker) &&
+                        (!lastEnemyHits.TryGetValue(hurtAvatar, out var previousHit) || startedAt >= previousHit.Time))
+                        lastEnemyHits[hurtAvatar] = (startedAt, attacker!);
+                    break;
+                case "PlayerAvatar.PlayerDeathRPC" when observation.WasAlive &&
                     args.Length > 0 && args[0] is int enemyIndex && TraceFields.Read(instance, "deadSet") is true:
-                    roundStore.RecordEnemyEvent("player_death", TraceFields.EnemyNameFromIndex(enemyIndex), startedAt);
+                    string? enemy = TraceFields.EnemyNameFromIndex(enemyIndex);
+                    if (lastEnemyHits.Remove(instance, out var hit) && string.IsNullOrWhiteSpace(enemy) &&
+                        startedAt >= hit.Time && startedAt - hit.Time <= EnemyCreditWindow)
+                        enemy = hit.Enemy;
+                    roundStore?.RecordEnemyEvent("player_death", enemy, startedAt,
+                        TraceFields.Read(instance, "steamID") as string, TraceFields.Read(instance, "playerName") as string);
                     break;
                 case "PhysGrabObjectImpactDetector.BreakRPC" when args.Length == 5 &&
                     args[0] is float amount && args[3] is true && roundStore != null:
@@ -226,6 +261,9 @@ public sealed class TracerPlugin : BaseUnityPlugin
             Logger.LogWarning($"Stats database could not record {hook}: {error.Message}");
         }
     }
+
+    private string? CurrentSave() =>
+        TraceFields.Read(statsManagerInstance?.GetValue(null), "saveFileCurrent") as string;
 
     private RoundStore OpenRoundStore()
     {
@@ -278,6 +316,7 @@ public sealed class TracerPlugin : BaseUnityPlugin
         {
             try
             {
+                roundStore?.RememberSave(CurrentSave());
                 roundStore?.EndRun("interrupted", "interrupted", DateTime.UtcNow);
             }
             catch (Exception error)
@@ -315,15 +354,17 @@ public sealed class TracerPlugin : BaseUnityPlugin
 
     private sealed class Observation
     {
-        public Observation(DateTime startedAt, StringBuilder fields, bool wasAlive)
+        public Observation(DateTime startedAt, StringBuilder fields, bool wasAlive, int? healthBefore)
         {
             StartedAt = startedAt;
             Fields = fields;
             WasAlive = wasAlive;
+            HealthBefore = healthBefore;
         }
 
         public DateTime StartedAt { get; }
         public StringBuilder Fields { get; }
         public bool WasAlive { get; }
+        public int? HealthBefore { get; }
     }
 }

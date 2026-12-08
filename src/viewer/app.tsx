@@ -6,7 +6,7 @@ import './app.css';
 type Ranking = [name: string, count: number][];
 type Player = {
   id: string; name: string; color: string | null; runs: number; rounds: number;
-  soloLoss: { runs: number; events: number; value: number };
+  loss: { events: number; value: number }; deaths: Ranking;
 };
 type Crew = {
   id: string; members: string[]; runs: number; rounds: number; cleared: number;
@@ -51,7 +51,8 @@ function Profile({ title, player, crew, players, hasCombat }: {
   const kills = crew?.kills.reduce((sum, [, value]) => sum + value, 0) ?? 0;
   const deaths = crew?.deaths.reduce((sum, [, value]) => sum + value, 0) ?? 0;
   const topKill = crew?.kills[0];
-  const topDeath = crew?.deaths[0];
+  const deathRanking = player?.deaths ?? crew?.deaths;
+  const topDeath = deathRanking?.[0];
   const combatNote = crew
     ? hasCombat ? 'No events recorded' : 'Combat history unavailable'
     : 'Individual attribution unavailable';
@@ -59,8 +60,7 @@ function Profile({ title, player, crew, players, hasCombat }: {
   const color = player?.color && /^#[0-9a-f]{6}$/i.test(player.color) ? player.color : undefined;
   const runs = player?.runs ?? crew?.runs ?? 0;
   const rounds = player?.rounds ?? crew?.rounds ?? 0;
-  const soloLoss = player?.soloLoss.runs ? player.soloLoss : undefined;
-  const loss = crew ?? soloLoss;
+  const loss = player?.loss ?? crew;
 
   return <article id="profile" aria-labelledby="profile-title">
     <header className="profile-header">
@@ -80,10 +80,12 @@ function Profile({ title, player, crew, players, hasCombat }: {
       <Metric label="Most killed enemy" value={topKill?.[0] ?? unavailable}
         detail={topKill ? `${count.format(topKill[1])} killed` : combatNote} />
       <Metric label="Most killed by" value={topDeath?.[0] ?? unavailable}
-        detail={topDeath ? `${count.format(topDeath[1])} deaths` : combatNote} />
-      <Metric label={crew ? 'Observed value lost' : 'Solo value lost'}
+        detail={topDeath ? `${count.format(topDeath[1])} deaths` : player ? 'No attributed deaths recorded' : combatNote} />
+      {player && <Metric label="Player deaths" value={count.format(total(player.deaths))}
+        detail="Deaths attributed to this player" />}
+      <Metric label={crew ? 'Observed value lost' : 'Last-grabber value lost'}
         value={loss ? money.format(loss.value) : unavailable}
-        detail={loss ? `${count.format(loss.events)} recorded loss events` : 'No solo runs recorded'} />
+        detail={`${count.format(loss?.events ?? 0)} recorded loss events`} />
     </dl>
     {crew && <Table title="Player comparison" columns={['Player', 'Rounds', 'Kills', 'Deaths', 'K/D', 'Damage dealt', 'Value lost']}
       rows={crew.members.map(id => [players.get(id)?.name ?? id, count.format(crew.participation[id]),
@@ -92,19 +94,19 @@ function Profile({ title, player, crew, players, hasCombat }: {
       <Table title="Enemies killed" columns={['Enemy', 'Kills']} rows={rankingRows(crew?.kills)}
         empty={crew && hasCombat ? 'No enemy deaths recorded for this crew.'
           : crew ? 'This database has no combat history.' : 'Enemy kills are recorded for the crew.'} />
-      <Table title="Deaths by cause" columns={['Cause', 'Deaths']} rows={rankingRows(crew?.deaths)}
+      <Table title="Deaths by cause" columns={['Cause', 'Deaths']} rows={rankingRows(deathRanking)}
         empty={crew && hasCombat ? 'No player deaths recorded for this crew.'
-          : crew ? 'This database has no combat history.' : 'Death causes are recorded for the crew.'} />
+          : crew ? 'This database has no combat history.' : 'No deaths with a recorded victim for this player.'} />
       <Table title="Weapons used" columns={['Weapon', 'Uses', 'Damage dealt']} empty="Weapon usage and damage are unavailable in SQLite." />
-      <Table title={crew ? 'Valuables broken' : 'Valuables broken in solo runs'} columns={['Scope', 'Loss events', 'Value lost']}
-        footer={loss && [crew ? 'Crew total' : 'Solo runs', count.format(loss.events), money.format(loss.value)]}
+      <Table title={crew ? 'Valuables broken' : 'Attributed valuable losses'} columns={['Scope', 'Loss events', 'Value lost']}
+        footer={loss && [crew ? 'Crew total' : 'Career total', count.format(loss.events), money.format(loss.value)]}
         empty={crew ? 'Item names and confirmed break counts are unavailable.'
-          : 'Solo totals include runs where this player was the only recorded crew member.'} />
+          : 'Includes losses across all runs where this player was recorded as last grabber.'} />
     </div>
   </article>;
 }
 
-type PlayerStats = { rounds: number; value: number; events: number };
+type PlayerStats = { rounds: number; value: number; events: number; deaths: Ranking };
 type ScopeStats = {
   value: number; events: number; cleared: number;
   players: Record<string, PlayerStats>; kills: Ranking; deaths: Ranking;
@@ -163,8 +165,10 @@ function ScopedStats({ run, round, runTitle, players, playerId, hasCombat }: {
         <Metric label="Rounds played" value={count.format(player.rounds)} detail={round ? outcome(round.outcome) : 'Recorded participation'} />
         <Metric label="Last-grabber value lost" value={money.format(player.value)}
           detail={`${count.format(player.events)} loss events with this player recorded as last grabber`} />
+        <Metric label="Player deaths" value={count.format(total(player.deaths))} detail="Deaths attributed to this player" />
       </dl>
-      <p className="status">Individual kills, deaths, and damage are unavailable in the tracer data.</p>
+      <Table title="Deaths by cause" columns={['Cause', 'Deaths']} rows={player.deaths}
+        empty="No deaths with a recorded victim for this player." />
     </> : <>
       <dl className="metrics">
         <Metric label={round ? 'Round outcome' : 'Rounds cleared'} value={round ? outcome(round.outcome) : `${count.format(stats.cleared)} / ${count.format(run.rounds.length)}`}

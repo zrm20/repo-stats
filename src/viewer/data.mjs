@@ -9,7 +9,7 @@ export function readProfiles(path) {
       'SELECT steam_id AS id, display_name AS name, ' + (color ? 'last_color' : 'NULL') + ' AS color FROM players'
     ).all().map(row => [row.id, {
       ...row, name: row.name || row.id, rounds: 0, runs: 0,
-      soloLoss: { runs: 0, events: 0, value: 0 }
+      loss: { events: 0, value: 0 }, deaths: new Map()
     }]));
     const runs = new Map();
     for (const row of db.prepare(`
@@ -45,6 +45,11 @@ export function readProfiles(path) {
       if (row.player && row.events) {
         if (!grabbers.has(row.round_id)) grabbers.set(row.round_id, new Map());
         grabbers.get(row.round_id).set(row.player, { value: row.value, events: row.events });
+        const loss = players.get(row.player)?.loss;
+        if (loss) {
+          loss.value += row.value;
+          loss.events += row.events;
+        }
       }
     }
     if (hasCombat && db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'enemy_events'").get()) {
@@ -54,6 +59,22 @@ export function readProfiles(path) {
     }
 
     const ranking = entries => [...entries].sort(([a, countA], [b, countB]) => countB - countA || a.localeCompare(b));
+    const hasVictims = !!db.prepare("SELECT 1 FROM pragma_table_info('enemy_events') WHERE name = 'victim_steam_id'").get();
+    const victimDeaths = new Map();
+    if (hasVictims) {
+      for (const row of db.prepare(`
+        SELECT round_id, victim_steam_id, COALESCE(NULLIF(enemy_name, ''), 'Unknown') AS cause, COUNT(*) AS deaths
+        FROM enemy_events WHERE kind = 'player_death' AND victim_steam_id IS NOT NULL
+        GROUP BY round_id, victim_steam_id, cause
+      `).iterate()) {
+        if (!victimDeaths.has(row.round_id)) victimDeaths.set(row.round_id, new Map());
+        const victims = victimDeaths.get(row.round_id);
+        if (!victims.has(row.victim_steam_id)) victims.set(row.victim_steam_id, new Map());
+        victims.get(row.victim_steam_id).set(row.cause, row.deaths);
+        const career = players.get(row.victim_steam_id)?.deaths;
+        if (career) career.set(row.cause, (career.get(row.cause) ?? 0) + row.deaths);
+      }
+    }
     function summarize(rounds) {
       const kills = new Map();
       const deaths = new Map();
@@ -65,13 +86,20 @@ export function readProfiles(path) {
         value += round.value;
         events += round.events;
         cleared += Number(round.outcome === 'completed');
-        for (const id of round.members) {
-          if (!participation.has(id)) participation.set(id, { rounds: 0, value: 0, events: 0 });
+        const losses = grabbers.get(round.id);
+        const victims = victimDeaths.get(round.id);
+        const members = new Set(round.members);
+        const observedPlayers = new Set([...members, ...(losses?.keys() ?? []), ...(victims?.keys() ?? [])]);
+        for (const id of observedPlayers) {
+          if (!participation.has(id)) participation.set(id, { rounds: 0, value: 0, events: 0, deaths: new Map() });
           const player = participation.get(id);
-          const losses = grabbers.get(round.id)?.get(id);
-          player.rounds++;
-          player.value += losses?.value ?? 0;
-          player.events += losses?.events ?? 0;
+          const loss = losses?.get(id);
+          player.rounds += Number(members.has(id));
+          player.value += loss?.value ?? 0;
+          player.events += loss?.events ?? 0;
+          for (const [cause, n] of victims?.get(id) ?? []) {
+            player.deaths.set(cause, (player.deaths.get(cause) ?? 0) + n);
+          }
         }
         for (const event of combat.get(round.id) ?? []) {
           const name = event.enemy_name || 'Unknown';
@@ -79,7 +107,10 @@ export function readProfiles(path) {
           if (event.player_kills) deaths.set(name, (deaths.get(name) ?? 0) + event.player_kills);
         }
       }
-      return { value, events, cleared, players: Object.fromEntries(participation), kills: ranking(kills), deaths: ranking(deaths) };
+      const players = Object.fromEntries([...participation].map(([id, player]) => [
+        id, { ...player, deaths: ranking(player.deaths) }
+      ]));
+      return { value, events, cleared, players, kills: ranking(kills), deaths: ranking(deaths) };
     }
     const runDetails = db.prepare('SELECT id, started_at AS startedAt, ended_at AS endedAt, outcome FROM runs').all()
       .map(run => {
@@ -96,7 +127,7 @@ export function readProfiles(path) {
     const crews = new Map();
     for (const run of runDetails) {
       const { stats } = run;
-      const members = Object.keys(stats.players).sort();
+      const members = Object.keys(stats.players).filter(id => stats.players[id].rounds > 0).sort();
       if (!members.length) continue;
       const id = JSON.stringify(members);
       if (!crews.has(id)) crews.set(id, {
@@ -110,12 +141,6 @@ export function readProfiles(path) {
       crew.cleared += stats.cleared;
       crew.value += stats.value;
       crew.events += stats.events;
-      if (members.length === 1) {
-        const soloLoss = players.get(members[0]).soloLoss;
-        soloLoss.runs++;
-        soloLoss.value += stats.value;
-        soloLoss.events += stats.events;
-      }
       for (const member of members) {
         const player = players.get(member);
         const rounds = stats.players[member].rounds;
@@ -129,7 +154,8 @@ export function readProfiles(path) {
     db.exec('COMMIT');
     return {
       hasCombat,
-      players: [...players.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+      players: [...players.values()].map(player => ({ ...player, deaths: ranking(player.deaths) }))
+        .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
       crews: [...crews.values()].map(crew => ({
         ...crew, participation: Object.fromEntries(crew.participation),
         kills: ranking(crew.kills), deaths: ranking(crew.deaths)

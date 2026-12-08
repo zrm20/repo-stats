@@ -153,7 +153,9 @@ ORDER BY started_at DESC;
 ```
 
 `round_enemy_recaps` reports player kills and enemy deaths by round and enemy type.
-A blank enemy name means the game supplied no resolvable enemy for that event.
+When the player's death callback supplies no resolvable enemy, the recorder credits
+the most recent enemy that reduced that player's health within the previous five
+seconds. The enemy name stays blank when there is no qualifying hit.
 The tracer records these counts from observed death state changes in new rounds.
 
 ```sql
@@ -170,3 +172,18 @@ to the recording host. Existing tracer logs remain available for diagnostics.
 `round_players.character_color` shows the last body color observed in that round.
 Both use `#RRGGBB`. Existing databases add these columns on the next playable round,
 and older records leave them blank.
+
+### Recover a round from the tracer log
+
+With Node.js 22.13 or newer, find the playable round's `LevelGenerator.Start` line
+in `RepoStats.Tracer.log`. Pass its `session` and `seq` values to preview the import.
+
+```powershell
+node src/recorder/backfill-round.mjs <tracer-log> <session> <seq>
+```
+
+Add `--apply` to back up and update `%LOCALAPPDATA%\RepoStats\stats.db`.
+Use `--db <path>` to select another existing database. The script requires a
+logged transition out of the level and skips rounds already in the database.
+It imports one round as a standalone run using the logged roster, combat
+deaths, and observed value-loss events.

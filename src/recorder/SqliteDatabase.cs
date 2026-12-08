@@ -40,17 +40,20 @@ internal sealed class SqliteDatabase : IDisposable
     }
 
     internal int SchemaVersion()
+        => int.Parse(Scalar("PRAGMA user_version")!, System.Globalization.CultureInfo.InvariantCulture);
+
+    internal string? Scalar(string sql)
     {
-        int version = 0;
+        string? value = null;
         RowCallback read = (context, count, values, columns) =>
         {
-            int.TryParse(Marshal.PtrToStringUTF8(Marshal.ReadIntPtr(values)), out version);
+            value = Marshal.PtrToStringUTF8(Marshal.ReadIntPtr(values));
             return 0;
         };
-        Check(sqlite3_exec(handle, Utf8("PRAGMA user_version"), Marshal.GetFunctionPointerForDelegate(read),
+        Check(sqlite3_exec(handle, Utf8(sql), Marshal.GetFunctionPointerForDelegate(read),
             IntPtr.Zero, IntPtr.Zero));
         GC.KeepAlive(read);
-        return version;
+        return value;
     }
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
