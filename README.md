@@ -68,6 +68,30 @@ The [web viewer](src/viewer/README.md) opens player and crew profiles in your br
 
 On Windows, run `./repo-stats-viewer.cmd` from the extracted folder to open the local tracer database. On Linux, run `./repo-stats-viewer --db /path/to/stats.db` with a copied or mounted tracer database.
 
+### Publish a Linux tester update
+
+The [first tester prerelease](https://github.com/zrm20/repo-stats/releases/tag/tester-v0.1.0) was assembled manually and verified on Linux with Proton. Use a new `tester-v*` tag for each update. These tags require a manual release upload. The `viewer-v*` workflow publishes viewer archives only.
+
+1. Start with a clean checkout of the commit you intend to tag. Build the tracer with the .NET SDK and the four DLLs in `refs/` listed under [Build from source](#build-from-source). Run `dotnet build src/recorder -c Release` to produce `src/recorder/bin/Release/netstandard2.1/RepoStats.Tracer.dll`. The references are local build inputs.
+2. On Linux x64 with official Node.js 24 and PowerShell, run the commands below from the repository root. The package script bundles Node and the built viewer. The smoke test exercises the packaged launcher with a test database.
+
+   ```sh
+   pwsh -File src/viewer/package-release.ps1 -OutputDirectory dist/tester-build
+   node src/viewer/smoke-release.mjs dist/tester-build/repo-stats-viewer-linux-x64/repo-stats-viewer
+   ```
+
+3. Rename the staged viewer directory to `repo-stats-tester-<version>-linux-x64`, where `<version>` includes the leading `v`. Copy `RepoStats.Tracer.dll` and the previous release's `INSTALL.txt` into that directory beside `repo-stats-viewer`. Update the instructions if the install steps changed. Keep the launcher and `runtime/node` executable. Archive just that directory as a `.tar.gz` with the same name. Check the archive for the launcher, `app/`, `runtime/`, DLL, and instructions. Include only these files and directories so local databases and build references stay out of the release.
+4. Push the tag for the commit used to build both components. Publish a GitHub prerelease with the bundle attached, and confirm it appears under **Assets**. For example, from the repository root with GitHub CLI authenticated:
+
+   ```sh
+   git tag -a tester-v0.1.1 -m "Linux tester v0.1.1"
+   git push origin refs/tags/tester-v0.1.1
+   gh release create tester-v0.1.1 --verify-tag --prerelease --generate-notes \
+     dist/tester-build/repo-stats-tester-v0.1.1-linux-x64.tar.gz
+   ```
+
+To update, extract the asset, quit the game, and replace the existing tracer DLL in the active BepInEx profile. Launch the viewer from the new bundle with `--db` pointing to the existing database in the game's Proton prefix. Verify a newly hosted round appears in the viewer when testing recorder changes.
+
 ## Future possibilities
 
 - Player leaderboards
