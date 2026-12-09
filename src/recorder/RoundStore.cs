@@ -43,6 +43,10 @@ internal sealed class RoundStore : IDisposable
         {
             db.ExecuteResource("migration-003.sql");
         }
+        if (db.SchemaVersion() == 3)
+        {
+            db.ExecuteResource("migration-004.sql");
+        }
     }
 
     internal void RememberSave(string? saveFile)
@@ -175,6 +179,22 @@ internal sealed class RoundStore : IDisposable
             INSERT INTO enemy_events (round_id, occurred_at, kind, enemy_name, victim_steam_id)
             VALUES ({Literal(roundId)}, {Timestamp(time)}, {Literal(kind)},
                     {Literal(string.IsNullOrWhiteSpace(enemyName) ? null : enemyName)}, {Literal(victim)});
+        ");
+    }
+
+    internal void RecordWeaponEvent(string kind, string weapon, int damage, DateTime time,
+        string? playerId, string? playerName)
+    {
+        if (roundId == null)
+            return;
+
+        string? player = IsSteamId(playerId) ? playerId : null;
+        string evidence = player == null ? "" : UpsertPlayer(player, playerName);
+        Transaction($@"
+            {evidence}
+            INSERT INTO weapon_events (round_id, occurred_at, player_steam_id, weapon, kind, damage)
+            VALUES ({Literal(roundId)}, {Timestamp(time)}, {Literal(player)}, {Literal(weapon)},
+                    {Literal(kind)}, {damage.ToString(CultureInfo.InvariantCulture)});
         ");
     }
 

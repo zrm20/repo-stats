@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using BepInEx;
@@ -14,7 +15,7 @@ namespace RepoStats.Tracer;
 public sealed class TracerPlugin : BaseUnityPlugin
 {
     private const string Id = "repo-stats.tracer";
-    private const string Version = "0.1.2";
+    private const string Version = "0.1.3";
     private static readonly TimeSpan EnemyCreditWindow = TimeSpan.FromSeconds(5);
     private const BindingFlags TargetFlags = BindingFlags.Instance | BindingFlags.Public |
         BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
@@ -32,6 +33,10 @@ public sealed class TracerPlugin : BaseUnityPlugin
     private string? loadedSave;
     private long sequence;
     private RoundStore? roundStore;
+    private WeaponUse? activeHit;
+    private readonly ConditionalWeakTable<object, WeaponUse> projectileColliders = new();
+    private readonly ConditionalWeakTable<object, object> meleeColliders = new();
+    private readonly HashSet<object> activeEnemyDamage = new();
 
     private void Awake()
     {
@@ -94,7 +99,9 @@ public sealed class TracerPlugin : BaseUnityPlugin
                         parameter.Name ?? $"arg{parameter.Position}"));
                     var prefix = new HarmonyMethod(typeof(TracerPlugin), nameof(CaptureBefore));
                     var postfix = new HarmonyMethod(typeof(TracerPlugin), nameof(CaptureAfter));
-                    harmony!.Patch(method, prefix, postfix);
+                    var finalizer = target is "HurtCollider.EnemyHurt" or "EnemyHealth.Hurt"
+                        ? new HarmonyMethod(typeof(TracerPlugin), nameof(RestoreWeaponContext)) : null;
+                    harmony!.Patch(method, prefix, postfix, finalizer: finalizer);
                     installed++;
                     Write("hook.installed", $"target={target} signature={TraceFields.Format(signature)}");
                 }
@@ -147,11 +154,65 @@ public sealed class TracerPlugin : BaseUnityPlugin
             int? healthBefore = __originalMethod.DeclaringType?.Name == "PlayerHealth" &&
                 __originalMethod.Name == "Hurt" ? TraceFields.Read(__instance, "health") as int? : null;
             __state = new Observation(DateTime.UtcNow, fields, wasAlive, healthBefore);
+            tracer.CaptureWeaponContext($"{__originalMethod.DeclaringType?.Name}.{__originalMethod.Name}",
+                __instance, __args, __state);
         }
         catch (Exception error)
         {
             tracer.WriteCaptureError(__originalMethod, error);
         }
+    }
+
+    private void CaptureWeaponContext(string hook, object instance, object[] args, Observation state)
+    {
+        if (roundStore == null)
+            return;
+
+        switch (hook)
+        {
+            case "ItemGun.ShootRPC" when TraceFields.IsMasterRpc(args):
+                state.Weapon = new WeaponUse(instance, TraceFields.WeaponGrabber(instance), false);
+                break;
+            case "ItemGun.ShootBulletRPC" when TraceFields.IsMasterRpc(args):
+                object? shooter = args.Length >= 3 && args[2] is int viewId
+                    ? TraceFields.AvatarFromView(viewId) : null;
+                state.Weapon = new WeaponUse(instance, shooter ?? TraceFields.WeaponGrabber(instance), false);
+                state.PreviousCollider = TraceFields.Read(instance, "hurtCollider");
+                break;
+            case "HurtCollider.EnemyHurt":
+                object? player = TraceFields.Read(instance, "playerCausingHurtOverride") ??
+                    TraceFields.Read(instance, "playerCausingHurt");
+                WeaponUse? source = null;
+                if (projectileColliders.TryGetValue(instance, out WeaponUse? projectile))
+                    source = projectile;
+                else if (TraceFields.MeleeWeapon(instance) is object melee || meleeColliders.TryGetValue(instance, out melee))
+                    source = new WeaponUse(melee, player ?? TraceFields.WeaponGrabber(melee), true);
+                else if (TraceFields.GunWeapon(instance) is object gunWeapon)
+                    source = new WeaponUse(gunWeapon, player ?? TraceFields.WeaponGrabber(gunWeapon), false);
+                state.RestoreHit = true;
+                state.PreviousWeapon = activeHit;
+                activeHit = source;
+                break;
+            case "EnemyHealth.Hurt" when activeHit != null &&
+                TraceFields.Read(instance, "healthCurrent") is int health && health > 0:
+                if (activeEnemyDamage.Add(instance))
+                {
+                    state.OwnsEnemyDamage = true;
+                    state.EnemyHealthBefore = health;
+                    state.Weapon = activeHit;
+                }
+                break;
+        }
+    }
+
+    private static void RestoreWeaponContext(object __instance, Observation? __state)
+    {
+        if (__state == null || active is not TracerPlugin tracer)
+            return;
+        if (__state.RestoreHit)
+            tracer.activeHit = __state.PreviousWeapon;
+        if (__state.OwnsEnemyDamage)
+            tracer.activeEnemyDamage.Remove(__instance);
     }
 
     private static void CaptureAfter(MethodBase __originalMethod, object __instance, object[] __args, Observation? __state)
@@ -182,6 +243,25 @@ public sealed class TracerPlugin : BaseUnityPlugin
             DateTime startedAt = observation.StartedAt;
             switch (hook)
             {
+                case "ItemGun.ShootRPC" when observation.Weapon is WeaponUse shot:
+                    RecordWeapon("shot", shot, 0, startedAt);
+                    break;
+                case "ItemGun.ShootBulletRPC" when observation.Weapon is WeaponUse gun &&
+                    TraceFields.Read(instance, "hurtCollider") is object projectile &&
+                    !ReferenceEquals(projectile, observation.PreviousCollider):
+                    projectileColliders.Remove(projectile);
+                    projectileColliders.Add(projectile, gun);
+                    break;
+                case "ItemMelee.Start" when TraceFields.Read(instance, "hurtCollider") is object melee:
+                    meleeColliders.Remove(melee);
+                    meleeColliders.Add(melee, instance);
+                    break;
+                case "EnemyHealth.Hurt" when observation.Weapon is WeaponUse hitWeapon &&
+                    TraceFields.Read(instance, "healthCurrent") is int remaining:
+                    int damage = observation.EnemyHealthBefore - Math.Max(remaining, 0);
+                    if (damage > 0)
+                        RecordWeapon(hitWeapon.Melee ? "melee_hit" : "gun_hit", hitWeapon, damage, startedAt);
+                    break;
                 case "RunManager.ChangeLevel" when args.Length == 3 &&
                     TraceFields.Read(instance, "restarting") is true:
                     lastEnemyHits.Clear();
@@ -261,6 +341,9 @@ public sealed class TracerPlugin : BaseUnityPlugin
             Logger.LogWarning($"Stats database could not record {hook}: {error.Message}");
         }
     }
+
+    private void RecordWeapon(string kind, WeaponUse source, int damage, DateTime time) =>
+        roundStore?.RecordWeaponEvent(kind, source.Name, damage, time, source.PlayerId, source.PlayerName);
 
     private string? CurrentSave() =>
         TraceFields.Read(statsManagerInstance?.GetValue(null), "saveFileCurrent") as string;
@@ -366,5 +449,27 @@ public sealed class TracerPlugin : BaseUnityPlugin
         public StringBuilder Fields { get; }
         public bool WasAlive { get; }
         public int? HealthBefore { get; }
+        public WeaponUse? Weapon { get; set; }
+        public WeaponUse? PreviousWeapon { get; set; }
+        public object? PreviousCollider { get; set; }
+        public bool RestoreHit { get; set; }
+        public bool OwnsEnemyDamage { get; set; }
+        public int EnemyHealthBefore { get; set; }
+    }
+
+    private sealed class WeaponUse
+    {
+        public WeaponUse(object weapon, object? player, bool melee)
+        {
+            Name = TraceFields.WeaponName(weapon);
+            PlayerId = TraceFields.Read(player, "steamID") as string;
+            PlayerName = TraceFields.Read(player, "playerName") as string;
+            Melee = melee;
+        }
+
+        public string Name { get; }
+        public string? PlayerId { get; }
+        public string? PlayerName { get; }
+        public bool Melee { get; }
     }
 }

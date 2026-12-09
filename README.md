@@ -133,7 +133,9 @@ Bash and Zsh can follow the file wherever it is accessible, including a mounted 
 
 Look for `hook=tracer.ready` and its installed count. `hook.missing` means the method name was absent on that build. `hook.failed` means the patch could not be installed. Gameplay lines show the callback name, entry timestamp, arguments, and any available state before and after the call. `session` and `seq` identify individual lines. A damage argument describes what the callback received, and a health or value change shows what the tracer observed on the object. One gameplay action can produce several lines.
 
-Firearms that use `ItemGun` are traced through `hook=ItemGun.ShootRPC`. The log includes the gun object, its network ID, the RPC sender actor number, and the last grabber when available. Check host and guest shots, including misses and dry fires, before using these observations for per-player shot counts.
+On a modded Windows host, the recorder saves successful `ItemGun` shots, firearm damage, and landed melee hits during playable rounds. Shots are counted per discharge, including misses. Enemy damage is the health removed by an identified weapon, capped at the enemy's remaining health. A melee hit counts once per enemy whose health decreases. The recorder uses the game's shooter ID for projectile damage when available and the weapon's last grabber for shots. Events without a resolved player appear in crew totals.
+
+For a weapon check, have the host and an unmodded guest each fire a hit, a miss, and a dry fire, then land a melee hit and swing at empty space. Compare the viewer's **Weapons used** totals with those actions. The host log still includes `ItemGun.ShootRPC`, `ItemGun.ShootBulletRPC`, `HurtCollider.EnemyHurt`, and `EnemyHealth.Hurt` for diagnosis. Existing databases upgrade automatically. Weapon totals start when the updated tracer records a round.
 
 For a first run, host with one unmodded guest. Have both players hit an enemy and take damage, then break a valuable and finish a level. Make a note of who did each action and compare that sequence with the host log.
 

@@ -9,7 +9,7 @@ export function readProfiles(path) {
       'SELECT steam_id AS id, display_name AS name, ' + (color ? 'last_color' : 'NULL') + ' AS color FROM players'
     ).all().map(row => [row.id, {
       ...row, name: row.name || row.id, rounds: 0, runs: 0,
-      loss: { events: 0, value: 0 }, deaths: new Map()
+      loss: { events: 0, value: 0 }, deaths: new Map(), weapons: new Map()
     }]));
     const runs = new Map();
     for (const row of db.prepare(`
@@ -75,10 +75,26 @@ export function readProfiles(path) {
         if (career) career.set(row.cause, (career.get(row.cause) ?? 0) + row.deaths);
       }
     }
+    const roundWeapons = new Map();
+    if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'weapon_events' AND type = 'table'").get()) {
+      for (const row of db.prepare(`
+        SELECT round_id, player_steam_id AS player, weapon,
+               SUM(kind = 'shot') AS shots, SUM(kind = 'melee_hit') AS meleeHits,
+               SUM(damage) AS damage, MAX(occurred_at) AS lastPlayed
+        FROM weapon_events GROUP BY round_id, player_steam_id, weapon
+      `).iterate()) {
+        if (!roundWeapons.has(row.round_id)) roundWeapons.set(row.round_id, []);
+        roundWeapons.get(row.round_id).push(row);
+        activity.set(row.round_id, latest(activity.get(row.round_id), row.lastPlayed));
+        const player = players.get(row.player);
+        if (player) addWeapon(player.weapons, row);
+      }
+    }
     function summarize(rounds) {
       const kills = new Map();
       const deaths = new Map();
       const participation = new Map();
+      const weapons = new Map();
       let value = 0;
       let events = 0;
       let cleared = 0;
@@ -89,9 +105,13 @@ export function readProfiles(path) {
         const losses = grabbers.get(round.id);
         const victims = victimDeaths.get(round.id);
         const members = new Set(round.members);
-        const observedPlayers = new Set([...members, ...(losses?.keys() ?? []), ...(victims?.keys() ?? [])]);
+        const weaponEvents = roundWeapons.get(round.id) ?? [];
+        const observedPlayers = new Set([...members, ...(losses?.keys() ?? []), ...(victims?.keys() ?? []),
+          ...weaponEvents.map(event => event.player).filter(Boolean)]);
         for (const id of observedPlayers) {
-          if (!participation.has(id)) participation.set(id, { rounds: 0, value: 0, events: 0, deaths: new Map() });
+          if (!participation.has(id)) participation.set(id, {
+            rounds: 0, value: 0, events: 0, deaths: new Map(), weapons: new Map()
+          });
           const player = participation.get(id);
           const loss = losses?.get(id);
           player.rounds += Number(members.has(id));
@@ -101,6 +121,10 @@ export function readProfiles(path) {
             player.deaths.set(cause, (player.deaths.get(cause) ?? 0) + n);
           }
         }
+        for (const row of weaponEvents) {
+          addWeapon(weapons, row);
+          if (row.player) addWeapon(participation.get(row.player).weapons, row);
+        }
         for (const event of combat.get(round.id) ?? []) {
           const name = event.enemy_name || 'Unknown';
           if (event.enemy_deaths) kills.set(name, (kills.get(name) ?? 0) + event.enemy_deaths);
@@ -108,9 +132,10 @@ export function readProfiles(path) {
         }
       }
       const players = Object.fromEntries([...participation].map(([id, player]) => [
-        id, { ...player, deaths: ranking(player.deaths) }
+        id, { ...player, deaths: ranking(player.deaths), weapons: weaponRows(player.weapons) }
       ]));
-      return { value, events, cleared, players, kills: ranking(kills), deaths: ranking(deaths) };
+      return { value, events, cleared, players, kills: ranking(kills), deaths: ranking(deaths),
+        weapons: weaponRows(weapons) };
     }
     const runDetails = db.prepare('SELECT id, started_at AS startedAt, ended_at AS endedAt, outcome FROM runs').all()
       .map(run => {
@@ -133,7 +158,7 @@ export function readProfiles(path) {
       if (!crews.has(id)) crews.set(id, {
         id, members, runs: 0, rounds: 0, cleared: 0, value: 0, events: 0,
         participation: new Map(members.map(member => [member, 0])),
-        kills: new Map(), deaths: new Map()
+        kills: new Map(), deaths: new Map(), weapons: new Map()
       });
       const crew = crews.get(id);
       crew.runs++;
@@ -150,21 +175,36 @@ export function readProfiles(path) {
       }
       for (const [name, n] of stats.kills) crew.kills.set(name, (crew.kills.get(name) ?? 0) + n);
       for (const [name, n] of stats.deaths) crew.deaths.set(name, (crew.deaths.get(name) ?? 0) + n);
+      for (const row of stats.weapons) addWeapon(crew.weapons, row);
     }
     db.exec('COMMIT');
     return {
       hasCombat,
-      players: [...players.values()].map(player => ({ ...player, deaths: ranking(player.deaths) }))
+      players: [...players.values()].map(player => ({
+        ...player, deaths: ranking(player.deaths), weapons: weaponRows(player.weapons)
+      }))
         .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
       crews: [...crews.values()].map(crew => ({
         ...crew, participation: Object.fromEntries(crew.participation),
-        kills: ranking(crew.kills), deaths: ranking(crew.deaths)
+        kills: ranking(crew.kills), deaths: ranking(crew.deaths), weapons: weaponRows(crew.weapons)
       })).sort((a, b) => b.runs - a.runs || a.id.localeCompare(b.id)),
       runs: runDetails
     };
   } finally {
     db.close();
   }
+}
+
+function addWeapon(totals, { weapon, shots, meleeHits, damage }) {
+  if (!totals.has(weapon)) totals.set(weapon, { weapon, shots: 0, meleeHits: 0, damage: 0 });
+  const row = totals.get(weapon);
+  row.shots += shots;
+  row.meleeHits += meleeHits;
+  row.damage += damage;
+}
+
+function weaponRows(totals) {
+  return [...totals.values()].sort((a, b) => b.damage - a.damage || a.weapon.localeCompare(b.weapon));
 }
 
 function latest(...timestamps) {

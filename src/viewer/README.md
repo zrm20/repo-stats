@@ -17,7 +17,7 @@ On Linux, pass the path to a copied or mounted recorder database.
 
 Use `--no-open` to print the URL without launching a browser. The server picks an available loopback port by default. Specify `--port PORT` to reuse a particular URL.
 
-Player profiles cover all rounds where that Steam ID was recorded. They show observed valuable loss from runs where the player was the only recorded crew member. Crew profiles group runs by the exact set of Steam IDs registered across each run. Crews show recorded enemy deaths, player deaths by cause, round participation, and observed valuable loss. The recorder stores combat events at round level and valuable loss as observed damage. Individual combat totals, weapon use, item breakdowns, and confirmed break counts are unavailable. Use **Refresh** to reload the recorder database, which the viewer opens read-only.
+Player profiles cover all rounds where that Steam ID was recorded. They show observed valuable loss from runs where the player was the only recorded crew member. Crew profiles group runs by the exact set of Steam IDs registered across each run. Crews show recorded enemy deaths, player deaths by cause, round participation, and observed valuable loss. The recorder stores combat events at round level and valuable loss as observed damage. The Weapons used table shows recorded shots, landed melee hits, and enemy damage by weapon for player and crew profiles, runs, and rounds. Item breakdowns and confirmed break counts are unavailable. Use **Refresh** to reload the recorder database, which the viewer opens read-only.
 
 ## Develop and package
 

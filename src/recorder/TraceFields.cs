@@ -25,6 +25,8 @@ internal static class TraceFields
         "PlayerHealth.HurtOther",
         "PlayerHealth.UpdateHealthRPC",
         "ItemGun.ShootRPC",
+        "ItemGun.ShootBulletRPC",
+        "ItemMelee.Start",
         "HurtCollider.EnemyHurt",
         "EnemyHealth.Hurt",
         "EnemyHealth.HurtRPC",
@@ -51,6 +53,14 @@ internal static class TraceFields
     private static readonly FieldInfo? MetaManagerInstance = AccessTools.TypeByName("MetaManager")?.GetField("instance", AccessTools.all);
     private static readonly Type? ValuableType = AccessTools.TypeByName("ValuableObject");
     private static readonly Type? GrabObjectType = AccessTools.TypeByName("PhysGrabObject");
+    private static readonly Type? MeleeType = AccessTools.TypeByName("ItemMelee");
+    private static readonly Type? GunType = AccessTools.TypeByName("ItemGun");
+    private static readonly Type? ItemAttributesType = AccessTools.TypeByName("ItemAttributes");
+    private static readonly MethodInfo? AvatarFromPhotonId =
+        AccessTools.Method("SemiFunc:PlayerAvatarGetFromPhotonID", new[] { typeof(int) });
+    private static readonly Type? PhotonMessageInfoType = AccessTools.TypeByName("Photon.Pun.PhotonMessageInfo");
+    private static readonly MethodInfo? MasterOnlyRpc = PhotonMessageInfoType == null ? null :
+        AccessTools.Method("SemiFunc:MasterOnlyRPC", new[] { PhotonMessageInfoType });
     private static readonly MethodInfo? EnemyFromIndex =
         AccessTools.Method("SemiFunc:EnemyGetFromIndex", new[] { typeof(int) });
 
@@ -235,6 +245,43 @@ internal static class TraceFields
 
     internal static object? LastGrabber(object impactDetector) =>
         Read(FindComponent(FindValuable(impactDetector), GrabObjectType), "lastPlayerGrabbing");
+
+    internal static object? WeaponGrabber(object weapon) =>
+        Read(Read(weapon, "physGrabObject") ?? ParentComponent(weapon, GrabObjectType), "lastPlayerGrabbing");
+
+    internal static object? AvatarFromView(int viewId) => viewId > 0
+        ? AvatarFromPhotonId?.Invoke(null, new object[] { viewId })
+        : null;
+
+    internal static bool IsMasterRpc(object[] args) =>
+        args.Length > 0 && args[args.Length - 1]?.GetType() == PhotonMessageInfoType &&
+        MasterOnlyRpc?.Invoke(null, new[] { args[args.Length - 1] }) is true;
+
+    internal static object? MeleeWeapon(object collider)
+    {
+        object? melee = ParentComponent(collider, MeleeType);
+        return ReferenceEquals(Read(melee, "hurtCollider"), collider) ? melee : null;
+    }
+    internal static object? GunWeapon(object collider) => ParentComponent(collider, GunType);
+
+    internal static string WeaponName(object weapon)
+    {
+        object? attributes = Read(weapon, "itemAttributes") ??
+            ParentComponent(weapon, ItemAttributesType);
+        if (Read(attributes, "itemName") is string name && !string.IsNullOrWhiteSpace(name))
+            return name;
+
+        string prefab = (weapon as Component)?.name ?? weapon.GetType().Name;
+        const string cloneSuffix = "(Clone)";
+        return prefab.EndsWith(cloneSuffix, StringComparison.Ordinal)
+            ? prefab.Substring(0, prefab.Length - cloneSuffix.Length).TrimEnd()
+            : prefab;
+    }
+
+    private static object? ParentComponent(object instance, Type? type) =>
+        type != null && instance is Component component && component != null
+            ? component.GetComponentInParent(type)
+            : null;
 
     private static object? FindValuable(object impactDetector) =>
         Read(impactDetector, "valuableObject") ?? FindComponent(impactDetector, ValuableType);

@@ -4,13 +4,15 @@ import type { CSSProperties, ReactNode } from 'react';
 import './app.css';
 
 type Ranking = [name: string, count: number][];
+type WeaponStats = { weapon: string; shots: number; meleeHits: number; damage: number };
 type Player = {
   id: string; name: string; color: string | null; runs: number; rounds: number;
-  loss: { events: number; value: number }; deaths: Ranking;
+  loss: { events: number; value: number }; deaths: Ranking; weapons: WeaponStats[];
 };
 type Crew = {
   id: string; members: string[]; runs: number; rounds: number; cleared: number;
   value: number; events: number; participation: Record<string, number>; kills: Ranking; deaths: Ranking;
+  weapons: WeaponStats[];
 };
 type Profiles = { players: Player[]; crews: Crew[]; hasCombat: boolean; runs: Run[] };
 
@@ -43,6 +45,13 @@ function Table({ title, columns, rows, empty, footer }: {
     </div> : <p className="empty">{empty}</p>}
     {footer && empty && <p className="empty">{empty}</p>}
   </section>;
+}
+
+function WeaponsTable({ weapons }: { weapons: WeaponStats[] }) {
+  return <Table title="Weapons used" columns={['Weapon', 'Shots fired', 'Melee hits', 'Enemy damage']}
+    rows={weapons.map(({ weapon, shots, meleeHits, damage }) => [
+      weapon, count.format(shots), count.format(meleeHits), count.format(damage)
+    ])} empty="No weapon events recorded." />;
 }
 
 function Profile({ title, player, crew, players, hasCombat }: {
@@ -97,7 +106,7 @@ function Profile({ title, player, crew, players, hasCombat }: {
       <Table title="Deaths by cause" columns={['Cause', 'Deaths']} rows={rankingRows(deathRanking)}
         empty={crew && hasCombat ? 'No player deaths recorded for this crew.'
           : crew ? 'This database has no combat history.' : 'No deaths with a recorded victim for this player.'} />
-      <Table title="Weapons used" columns={['Weapon', 'Uses', 'Damage dealt']} empty="Weapon usage and damage are unavailable in SQLite." />
+      <WeaponsTable weapons={player?.weapons ?? crew?.weapons ?? []} />
       <Table title={crew ? 'Valuables broken' : 'Attributed valuable losses'} columns={['Scope', 'Loss events', 'Value lost']}
         footer={loss && [crew ? 'Crew total' : 'Career total', count.format(loss.events), money.format(loss.value)]}
         empty={crew ? 'Item names and confirmed break counts are unavailable.'
@@ -106,10 +115,11 @@ function Profile({ title, player, crew, players, hasCombat }: {
   </article>;
 }
 
-type PlayerStats = { rounds: number; value: number; events: number; deaths: Ranking };
+type PlayerStats = { rounds: number; value: number; events: number; deaths: Ranking; weapons: WeaponStats[] };
 type ScopeStats = {
   value: number; events: number; cleared: number;
   players: Record<string, PlayerStats>; kills: Ranking; deaths: Ranking;
+  weapons: WeaponStats[];
 };
 type Round = { id: string; number: number; level: string; outcome: string | null; stats: ScopeStats };
 type Run = {
@@ -169,6 +179,7 @@ function ScopedStats({ run, round, runTitle, players, playerId, hasCombat }: {
       </dl>
       <Table title="Deaths by cause" columns={['Cause', 'Deaths']} rows={player.deaths}
         empty="No deaths with a recorded victim for this player." />
+      <WeaponsTable weapons={player.weapons} />
     </> : <>
       <dl className="metrics">
         <Metric label={round ? 'Round outcome' : 'Rounds cleared'} value={round ? outcome(round.outcome) : `${count.format(stats.cleared)} / ${count.format(run.rounds.length)}`}
@@ -186,6 +197,7 @@ function ScopedStats({ run, round, runTitle, players, playerId, hasCombat }: {
           empty={hasCombat ? 'No enemy deaths recorded.' : 'Combat history unavailable.'} />
         <Table title="Deaths by cause" columns={['Cause', 'Deaths']} rows={stats.deaths}
           empty={hasCombat ? 'No player deaths recorded.' : 'Combat history unavailable.'} />
+        <WeaponsTable weapons={stats.weapons} />
       </div>
       {!round && <div className="rounds">
         <Table title="Rounds" columns={['Round', 'Outcome', 'Enemy kills', 'Player deaths', 'Value lost']}
