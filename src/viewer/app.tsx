@@ -5,6 +5,7 @@ import './app.css';
 
 type Ranking = [name: string, count: number][];
 type WeaponStats = { weapon: string; shots: number; meleeHits: number; damage: number };
+type ValueLoss = { events: number; value: number };
 type Player = {
   id: string; name: string; color: string | null; runs: number; rounds: number;
   loss: { events: number; value: number }; kills: Ranking; deaths: Ranking; weapons: WeaponStats[];
@@ -12,6 +13,8 @@ type Player = {
 type Crew = {
   id: string; members: string[]; runs: number; rounds: number; cleared: number;
   value: number; events: number; participation: Record<string, number>; playerKills: Record<string, number>; kills: Ranking; deaths: Ranking;
+  playerValueLost: Record<string, number>;
+  unattributedLoss: ValueLoss;
   weapons: WeaponStats[];
 };
 type Profiles = { players: Player[]; crews: Crew[]; hasCombat: boolean; runs: Run[] };
@@ -101,9 +104,16 @@ function Profile({ title, player, crew, players, hasCombat }: {
         detail={`${count.format(loss?.events ?? 0)} recorded loss events`} />
     </dl>
     {crew && <Table title="Player comparison" columns={['Player', 'Rounds', 'Kills', 'Deaths', 'K/D', 'Damage dealt', 'Value lost']}
-      rows={[...new Set([...crew.members, ...Object.keys(crew.playerKills)])].map(id => [players.get(id)?.name ?? id, count.format(crew.participation[id] ?? 0),
-        crew.playerKills[id] ? count.format(crew.playerKills[id]) : unavailable, unavailable, unavailable, unavailable, unavailable])}
-      footer={uncreditedKills ? ['Unattributed', unavailable, count.format(uncreditedKills), unavailable, unavailable, unavailable, unavailable] : undefined} />}
+      rows={[...new Set([...crew.members, ...Object.keys(crew.playerKills), ...Object.keys(crew.playerValueLost)])].map(id => [
+        players.get(id)?.name ?? id, count.format(crew.participation[id] ?? 0),
+        crew.playerKills[id] ? count.format(crew.playerKills[id]) : unavailable, unavailable, unavailable, unavailable,
+        money.format(crew.playerValueLost[id] ?? 0)
+      ])}
+      footer={uncreditedKills || crew.unattributedLoss.events ? [
+        'Unattributed', unavailable, uncreditedKills ? count.format(uncreditedKills) : unavailable,
+        unavailable, unavailable, unavailable,
+        crew.unattributedLoss.events ? money.format(crew.unattributedLoss.value) : unavailable
+      ] : undefined} />}
     <div className="rankings">
       <Table title="Enemies killed" columns={['Enemy', 'Kills']} rows={rankingRows(killRanking)}
         empty={crew && hasCombat ? 'No enemy deaths recorded for this crew.'
@@ -123,6 +133,7 @@ function Profile({ title, player, crew, players, hasCombat }: {
 type PlayerStats = { rounds: number; value: number; events: number; kills: Ranking; deaths: Ranking; weapons: WeaponStats[] };
 type ScopeStats = {
   value: number; events: number; cleared: number;
+  unattributedLoss: ValueLoss;
   players: Record<string, PlayerStats>; kills: Ranking; deaths: Ranking;
   weapons: WeaponStats[];
 };
@@ -198,10 +209,14 @@ function ScopedStats({ run, round, runTitle, players, playerId, hasCombat }: {
         <Metric label="Player deaths" value={combatCount(stats.deaths)} detail={hasCombat ? 'Recorded crew deaths' : 'Combat history unavailable'} />
         <Metric label="Observed value lost" value={money.format(stats.value)} detail={`${count.format(stats.events)} recorded loss events`} />
       </dl>
-      <Table title="Players" columns={['Player', 'Rounds played', 'Credited kills', 'Last-grabber value lost']}
+      <Table title="Players" columns={['Player', 'Rounds played', 'Credited kills', 'Deaths', 'Last-grabber value lost']}
         rows={Object.entries(stats.players).map(([id, entry]) => [
-          <a href={route(...base, 'player', id)}>{name(id)}</a>, count.format(entry.rounds), count.format(total(entry.kills)), money.format(entry.value)
-        ])} empty="No player participation recorded." />
+          <a href={route(...base, 'player', id)}>{name(id)}</a>, count.format(entry.rounds), count.format(total(entry.kills)),
+          count.format(total(entry.deaths)), money.format(entry.value)
+        ])} footer={uncreditedKills || stats.unattributedLoss.events ? [
+          'Unattributed', unavailable, uncreditedKills ? count.format(uncreditedKills) : unavailable, unavailable,
+          stats.unattributedLoss.events ? money.format(stats.unattributedLoss.value) : unavailable
+        ] : undefined} empty="No player participation recorded." />
       <div className="rankings">
         <Table title="Enemies killed" columns={['Enemy', 'Kills']} rows={stats.kills}
           empty={hasCombat ? 'No enemy deaths recorded.' : 'Combat history unavailable.'} />

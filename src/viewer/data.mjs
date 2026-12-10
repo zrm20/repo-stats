@@ -35,6 +35,7 @@ export function readProfiles(path) {
 
     const activity = new Map();
     const grabbers = new Map();
+    const unattributedLosses = new Map();
     for (const row of db.prepare(`
       SELECT round_id, last_grabber_id AS player, MAX(occurred_at) AS lastPlayed,
              SUM(CASE WHEN kind = 'valuable_loss' THEN amount ELSE 0 END) AS value,
@@ -42,6 +43,7 @@ export function readProfiles(path) {
       FROM events GROUP BY round_id, last_grabber_id
     `).iterate()) {
       activity.set(row.round_id, latest(activity.get(row.round_id), row.lastPlayed));
+      if (!row.player && row.events) unattributedLosses.set(row.round_id, { value: row.value, events: row.events });
       if (row.player && row.events) {
         if (!grabbers.has(row.round_id)) grabbers.set(row.round_id, new Map());
         grabbers.get(row.round_id).set(row.player, { value: row.value, events: row.events });
@@ -112,9 +114,13 @@ export function readProfiles(path) {
       let value = 0;
       let events = 0;
       let cleared = 0;
+      const unattributedLoss = { value: 0, events: 0 };
       for (const round of rounds) {
         value += round.value;
         events += round.events;
+        const unassigned = unattributedLosses.get(round.id);
+        unattributedLoss.value += unassigned?.value ?? 0;
+        unattributedLoss.events += unassigned?.events ?? 0;
         cleared += Number(round.outcome === 'completed');
         const losses = grabbers.get(round.id);
         const victims = victimDeaths.get(round.id);
@@ -153,7 +159,7 @@ export function readProfiles(path) {
       const players = Object.fromEntries([...participation].map(([id, player]) => [
         id, { ...player, kills: ranking(player.kills), deaths: ranking(player.deaths), weapons: weaponRows(player.weapons) }
       ]));
-      return { value, events, cleared, players, kills: ranking(kills), deaths: ranking(deaths),
+      return { value, events, cleared, unattributedLoss, players, kills: ranking(kills), deaths: ranking(deaths),
         weapons: weaponRows(weapons) };
     }
     const runDetails = db.prepare('SELECT id, started_at AS startedAt, ended_at AS endedAt, outcome FROM runs').all()
@@ -176,7 +182,8 @@ export function readProfiles(path) {
       const id = JSON.stringify(members);
       if (!crews.has(id)) crews.set(id, {
         id, members, runs: 0, rounds: 0, cleared: 0, value: 0, events: 0,
-        participation: new Map(members.map(member => [member, 0])), playerKills: new Map(),
+        unattributedLoss: { value: 0, events: 0 },
+        participation: new Map(members.map(member => [member, 0])), playerKills: new Map(), playerValueLost: new Map(),
         kills: new Map(), deaths: new Map(), weapons: new Map()
       });
       const crew = crews.get(id);
@@ -185,6 +192,8 @@ export function readProfiles(path) {
       crew.cleared += stats.cleared;
       crew.value += stats.value;
       crew.events += stats.events;
+      crew.unattributedLoss.value += stats.unattributedLoss.value;
+      crew.unattributedLoss.events += stats.unattributedLoss.events;
       for (const member of members) {
         const player = players.get(member);
         const rounds = stats.players[member].rounds;
@@ -195,6 +204,7 @@ export function readProfiles(path) {
       for (const [id, player] of Object.entries(stats.players)) {
         const kills = player.kills.reduce((sum, [, n]) => sum + n, 0);
         if (kills) crew.playerKills.set(id, (crew.playerKills.get(id) ?? 0) + kills);
+        if (player.events) crew.playerValueLost.set(id, (crew.playerValueLost.get(id) ?? 0) + player.value);
       }
       for (const [name, n] of stats.kills) crew.kills.set(name, (crew.kills.get(name) ?? 0) + n);
       for (const [name, n] of stats.deaths) crew.deaths.set(name, (crew.deaths.get(name) ?? 0) + n);
@@ -209,6 +219,7 @@ export function readProfiles(path) {
         .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
       crews: [...crews.values()].map(crew => ({
         ...crew, participation: Object.fromEntries(crew.participation), playerKills: Object.fromEntries(crew.playerKills),
+        playerValueLost: Object.fromEntries(crew.playerValueLost),
         kills: ranking(crew.kills), deaths: ranking(crew.deaths), weapons: weaponRows(crew.weapons)
       })).sort((a, b) => b.runs - a.runs || a.id.localeCompare(b.id)),
       runs: runDetails
