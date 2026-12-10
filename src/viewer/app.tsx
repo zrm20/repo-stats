@@ -7,11 +7,11 @@ type Ranking = [name: string, count: number][];
 type WeaponStats = { weapon: string; shots: number; meleeHits: number; damage: number };
 type Player = {
   id: string; name: string; color: string | null; runs: number; rounds: number;
-  loss: { events: number; value: number }; deaths: Ranking; weapons: WeaponStats[];
+  loss: { events: number; value: number }; kills: Ranking; deaths: Ranking; weapons: WeaponStats[];
 };
 type Crew = {
   id: string; members: string[]; runs: number; rounds: number; cleared: number;
-  value: number; events: number; participation: Record<string, number>; kills: Ranking; deaths: Ranking;
+  value: number; events: number; participation: Record<string, number>; playerKills: Record<string, number>; kills: Ranking; deaths: Ranking;
   weapons: WeaponStats[];
 };
 type Profiles = { players: Player[]; crews: Crew[]; hasCombat: boolean; runs: Run[] };
@@ -57,14 +57,16 @@ function WeaponsTable({ weapons }: { weapons: WeaponStats[] }) {
 function Profile({ title, player, crew, players, hasCombat }: {
   title: string; player?: Player; crew?: Crew; players: Map<string, Player>; hasCombat: boolean;
 }) {
-  const kills = crew?.kills.reduce((sum, [, value]) => sum + value, 0) ?? 0;
-  const deaths = crew?.deaths.reduce((sum, [, value]) => sum + value, 0) ?? 0;
-  const topKill = crew?.kills[0];
+  const killRanking = player?.kills ?? crew?.kills;
   const deathRanking = player?.deaths ?? crew?.deaths;
+  const kills = total(killRanking ?? []);
+  const deaths = total(deathRanking ?? []);
+  const topKill = killRanking?.[0];
+  const uncreditedKills = crew ? kills - Object.values(crew.playerKills).reduce((sum, value) => sum + value, 0) : 0;
   const topDeath = deathRanking?.[0];
   const combatNote = crew
     ? hasCombat ? 'No events recorded' : 'Combat history unavailable'
-    : 'Individual attribution unavailable';
+    : 'No attributed kills recorded';
   const rankingRows = (ranking?: Ranking) => ranking?.map(([name, value]) => [name, count.format(value)]);
   const color = player?.color && /^#[0-9a-f]{6}$/i.test(player.color) ? player.color : undefined;
   const runs = player?.runs ?? crew?.runs ?? 0;
@@ -84,12 +86,14 @@ function Profile({ title, player, crew, players, hasCombat }: {
       </div>
     </header>
     <dl className="metrics">
-      <Metric label="Kill/death ratio" value={crew && deaths ? (kills / deaths).toFixed(2) : unavailable}
-        detail={crew && hasCombat ? `${count.format(kills)} kills / ${count.format(deaths)} deaths` : combatNote} />
+      <Metric label="Kill/death ratio" value={deaths && (crew || kills) ? (kills / deaths).toFixed(2) : unavailable}
+        detail={hasCombat ? `${count.format(kills)} ${player ? 'credited kills' : 'kills'} / ${count.format(deaths)} deaths` : combatNote} />
       <Metric label="Most killed enemy" value={topKill?.[0] ?? unavailable}
         detail={topKill ? `${count.format(topKill[1])} killed` : combatNote} />
       <Metric label="Most killed by" value={topDeath?.[0] ?? unavailable}
         detail={topDeath ? `${count.format(topDeath[1])} deaths` : player ? 'No attributed deaths recorded' : combatNote} />
+      {player && <Metric label="Credited kills" value={count.format(total(player.kills))}
+        detail="Enemy kills attributed to this player" />}
       {player && <Metric label="Player deaths" value={count.format(total(player.deaths))}
         detail="Deaths attributed to this player" />}
       <Metric label={crew ? 'Observed value lost' : 'Last-grabber value lost'}
@@ -97,12 +101,13 @@ function Profile({ title, player, crew, players, hasCombat }: {
         detail={`${count.format(loss?.events ?? 0)} recorded loss events`} />
     </dl>
     {crew && <Table title="Player comparison" columns={['Player', 'Rounds', 'Kills', 'Deaths', 'K/D', 'Damage dealt', 'Value lost']}
-      rows={crew.members.map(id => [players.get(id)?.name ?? id, count.format(crew.participation[id]),
-        unavailable, unavailable, unavailable, unavailable, unavailable])} />}
+      rows={[...new Set([...crew.members, ...Object.keys(crew.playerKills)])].map(id => [players.get(id)?.name ?? id, count.format(crew.participation[id] ?? 0),
+        crew.playerKills[id] ? count.format(crew.playerKills[id]) : unavailable, unavailable, unavailable, unavailable, unavailable])}
+      footer={uncreditedKills ? ['Unattributed', unavailable, count.format(uncreditedKills), unavailable, unavailable, unavailable, unavailable] : undefined} />}
     <div className="rankings">
-      <Table title="Enemies killed" columns={['Enemy', 'Kills']} rows={rankingRows(crew?.kills)}
+      <Table title="Enemies killed" columns={['Enemy', 'Kills']} rows={rankingRows(killRanking)}
         empty={crew && hasCombat ? 'No enemy deaths recorded for this crew.'
-          : crew ? 'This database has no combat history.' : 'Enemy kills are recorded for the crew.'} />
+          : crew ? 'This database has no combat history.' : 'No enemy kills attributed to this player.'} />
       <Table title="Deaths by cause" columns={['Cause', 'Deaths']} rows={rankingRows(deathRanking)}
         empty={crew && hasCombat ? 'No player deaths recorded for this crew.'
           : crew ? 'This database has no combat history.' : 'No deaths with a recorded victim for this player.'} />
@@ -115,7 +120,7 @@ function Profile({ title, player, crew, players, hasCombat }: {
   </article>;
 }
 
-type PlayerStats = { rounds: number; value: number; events: number; deaths: Ranking; weapons: WeaponStats[] };
+type PlayerStats = { rounds: number; value: number; events: number; kills: Ranking; deaths: Ranking; weapons: WeaponStats[] };
 type ScopeStats = {
   value: number; events: number; cleared: number;
   players: Record<string, PlayerStats>; kills: Ranking; deaths: Ranking;
@@ -157,6 +162,8 @@ function ScopedStats({ run, round, runTitle, players, playerId, hasCombat }: {
   const stats = round?.stats ?? run.stats;
   const base = round ? ['runs', run.id, 'round', round.id] : ['runs', run.id];
   const player = playerId ? stats.players[playerId] : undefined;
+  const uncreditedKills = total(stats.kills) - Object.values(stats.players)
+    .reduce((sum, entry) => sum + total(entry.kills), 0);
   const name = (id: string) => players.get(id)?.name ?? id;
   const title = round ? roundName(round) : runTitle;
   const combatCount = (ranking: Ranking) => hasCombat ? count.format(total(ranking)) : unavailable;
@@ -175,8 +182,11 @@ function ScopedStats({ run, round, runTitle, players, playerId, hasCombat }: {
         <Metric label="Rounds played" value={count.format(player.rounds)} detail={round ? outcome(round.outcome) : 'Recorded participation'} />
         <Metric label="Last-grabber value lost" value={money.format(player.value)}
           detail={`${count.format(player.events)} loss events with this player recorded as last grabber`} />
+        <Metric label="Credited kills" value={count.format(total(player.kills))} detail="Enemy kills attributed to this player" />
         <Metric label="Player deaths" value={count.format(total(player.deaths))} detail="Deaths attributed to this player" />
       </dl>
+      <Table title="Enemies killed" columns={['Enemy', 'Kills']} rows={player.kills}
+        empty="No enemy kills attributed to this player." />
       <Table title="Deaths by cause" columns={['Cause', 'Deaths']} rows={player.deaths}
         empty="No deaths with a recorded victim for this player." />
       <WeaponsTable weapons={player.weapons} />
@@ -184,13 +194,13 @@ function ScopedStats({ run, round, runTitle, players, playerId, hasCombat }: {
       <dl className="metrics">
         <Metric label={round ? 'Round outcome' : 'Rounds cleared'} value={round ? outcome(round.outcome) : `${count.format(stats.cleared)} / ${count.format(run.rounds.length)}`}
           detail={round ? round.level : run.currentLevel ? `Latest level: ${run.currentLevel}` : 'No recorded level'} />
-        <Metric label="Enemy kills" value={combatCount(stats.kills)} detail={hasCombat ? 'Recorded enemy deaths' : 'Combat history unavailable'} />
+        <Metric label="Enemy kills" value={combatCount(stats.kills)} detail={hasCombat ? `${count.format(uncreditedKills)} unattributed` : 'Combat history unavailable'} />
         <Metric label="Player deaths" value={combatCount(stats.deaths)} detail={hasCombat ? 'Recorded crew deaths' : 'Combat history unavailable'} />
         <Metric label="Observed value lost" value={money.format(stats.value)} detail={`${count.format(stats.events)} recorded loss events`} />
       </dl>
-      <Table title="Players" columns={['Player', 'Rounds played', 'Last-grabber value lost']}
+      <Table title="Players" columns={['Player', 'Rounds played', 'Credited kills', 'Last-grabber value lost']}
         rows={Object.entries(stats.players).map(([id, entry]) => [
-          <a href={route(...base, 'player', id)}>{name(id)}</a>, count.format(entry.rounds), money.format(entry.value)
+          <a href={route(...base, 'player', id)}>{name(id)}</a>, count.format(entry.rounds), count.format(total(entry.kills)), money.format(entry.value)
         ])} empty="No player participation recorded." />
       <div className="rankings">
         <Table title="Enemies killed" columns={['Enemy', 'Kills']} rows={stats.kills}

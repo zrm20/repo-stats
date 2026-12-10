@@ -34,9 +34,11 @@ public sealed class TracerPlugin : BaseUnityPlugin
     private long sequence;
     private RoundStore? roundStore;
     private WeaponUse? activeHit;
+    private object? activeAttacker;
+    private readonly Dictionary<object, (string? Id, string? Name)> lethalHits = new();
     private readonly ConditionalWeakTable<object, WeaponUse> projectileColliders = new();
     private readonly ConditionalWeakTable<object, object> meleeColliders = new();
-    private readonly HashSet<object> activeEnemyDamage = new();
+    private readonly Dictionary<object, Observation> activeEnemyDamage = new();
 
     private void Awake()
     {
@@ -191,15 +193,19 @@ public sealed class TracerPlugin : BaseUnityPlugin
                     source = new WeaponUse(gunWeapon, player ?? TraceFields.WeaponGrabber(gunWeapon), false);
                 state.RestoreHit = true;
                 state.PreviousWeapon = activeHit;
+                state.PreviousAttacker = activeAttacker;
                 activeHit = source;
+                activeAttacker = player;
                 break;
-            case "EnemyHealth.Hurt" when activeHit != null &&
+            case "EnemyHealth.Hurt" when
                 TraceFields.Read(instance, "healthCurrent") is int health && health > 0:
-                if (activeEnemyDamage.Add(instance))
+                if (activeEnemyDamage.TryAdd(instance, state))
                 {
+                    lethalHits.Remove(instance);
                     state.OwnsEnemyDamage = true;
                     state.EnemyHealthBefore = health;
                     state.Weapon = activeHit;
+                    state.Attacker = activeAttacker;
                 }
                 break;
         }
@@ -210,7 +216,10 @@ public sealed class TracerPlugin : BaseUnityPlugin
         if (__state == null || active is not TracerPlugin tracer)
             return;
         if (__state.RestoreHit)
+        {
             tracer.activeHit = __state.PreviousWeapon;
+            tracer.activeAttacker = __state.PreviousAttacker;
+        }
         if (__state.OwnsEnemyDamage)
             tracer.activeEnemyDamage.Remove(__instance);
     }
@@ -256,15 +265,22 @@ public sealed class TracerPlugin : BaseUnityPlugin
                     meleeColliders.Remove(melee);
                     meleeColliders.Add(melee, instance);
                     break;
-                case "EnemyHealth.Hurt" when observation.Weapon is WeaponUse hitWeapon &&
+                case "EnemyHealth.Hurt" when observation.OwnsEnemyDamage &&
                     TraceFields.Read(instance, "healthCurrent") is int remaining:
                     int damage = observation.EnemyHealthBefore - Math.Max(remaining, 0);
-                    if (damage > 0)
+                    if (remaining <= 0 && TraceFields.Read(instance, "dead") is false)
+                    {
+                        var killer = observation.Killer();
+                        if (!string.IsNullOrWhiteSpace(killer.Id))
+                            lethalHits[instance] = killer;
+                    }
+                    if (damage > 0 && observation.Weapon is WeaponUse hitWeapon)
                         RecordWeapon(hitWeapon.Melee ? "melee_hit" : "gun_hit", hitWeapon, damage, startedAt);
                     break;
                 case "RunManager.ChangeLevel" when args.Length == 3 &&
                     TraceFields.Read(instance, "restarting") is true:
                     lastEnemyHits.Clear();
+                    lethalHits.Clear();
                     bool playable = isPlayableLevel?.Invoke() ?? args[2]?.ToString() == "RunLevel";
                     string? destination = (TraceFields.Read(instance, "levelCurrent") as UnityEngine.Object)?.name;
                     bool betweenRounds = destination == "Level - Lobby" ||
@@ -282,6 +298,7 @@ public sealed class TracerPlugin : BaseUnityPlugin
                     break;
                 case "RunManager.ResetProgress":
                     lastEnemyHits.Clear();
+                    lethalHits.Clear();
                     loadedSave = null;
                     roundStore?.EndRun("reset", "interrupted", startedAt);
                     break;
@@ -290,6 +307,7 @@ public sealed class TracerPlugin : BaseUnityPlugin
                     break;
                 case "LevelGenerator.Start":
                     lastEnemyHits.Clear();
+                    lethalHits.Clear();
                     roundStore?.StartRound(startedAt, CurrentSave());
                     break;
                 case "PlayerAvatar.AddToStatsManagerForced" when args.Length == 2:
@@ -307,8 +325,13 @@ public sealed class TracerPlugin : BaseUnityPlugin
                     break;
                 case "EnemyHealth.DeathImpulseRPC" when roundStore != null && observation.WasAlive &&
                     TraceFields.Read(instance, "dead") is true:
+                    lethalHits.Remove(instance, out var creditedKiller);
+                    if (activeEnemyDamage.TryGetValue(instance, out var lethalDamage) &&
+                        TraceFields.Read(instance, "healthCurrent") is int finalHealth && finalHealth <= 0)
+                        creditedKiller = lethalDamage.Killer();
                     roundStore.RecordEnemyEvent("enemy_death",
-                        TraceFields.EnemyName(TraceFields.Read(instance, "enemy")), startedAt);
+                        TraceFields.EnemyName(TraceFields.Read(instance, "enemy")), startedAt,
+                        killerId: creditedKiller.Id, killerName: creditedKiller.Name);
                     break;
                 case "PlayerHealth.Hurt" when args.Length >= 3 && args[2] is int hurtEnemyIndex &&
                     observation.HealthBefore is int healthBefore &&
@@ -451,10 +474,16 @@ public sealed class TracerPlugin : BaseUnityPlugin
         public int? HealthBefore { get; }
         public WeaponUse? Weapon { get; set; }
         public WeaponUse? PreviousWeapon { get; set; }
+        public object? Attacker { get; set; }
+        public object? PreviousAttacker { get; set; }
         public object? PreviousCollider { get; set; }
         public bool RestoreHit { get; set; }
         public bool OwnsEnemyDamage { get; set; }
         public int EnemyHealthBefore { get; set; }
+
+        public (string? Id, string? Name) Killer() => (
+            Weapon?.PlayerId ?? TraceFields.Read(Attacker, "steamID") as string,
+            Weapon?.PlayerId != null ? Weapon.PlayerName : TraceFields.Read(Attacker, "playerName") as string);
     }
 
     private sealed class WeaponUse

@@ -47,6 +47,10 @@ internal sealed class RoundStore : IDisposable
         {
             db.ExecuteResource("migration-004.sql");
         }
+        if (db.SchemaVersion() == 4)
+        {
+            db.ExecuteResource("migration-005.sql");
+        }
     }
 
     internal void RememberSave(string? saveFile)
@@ -167,18 +171,22 @@ internal sealed class RoundStore : IDisposable
     }
 
     internal void RecordEnemyEvent(string kind, string? enemyName, DateTime time,
-        string? victimId = null, string? victimName = null)
+        string? victimId = null, string? victimName = null,
+        string? killerId = null, string? killerName = null)
     {
         if (roundId == null)
             return;
 
         string? victim = IsSteamId(victimId) ? victimId : null;
+        string? killer = IsSteamId(killerId) ? killerId : null;
         string evidence = victim == null ? "" : UpsertPlayer(victim, victimName);
+        if (killer != null)
+            evidence += UpsertPlayer(killer, killerName);
         Transaction($@"
             {evidence}
-            INSERT INTO enemy_events (round_id, occurred_at, kind, enemy_name, victim_steam_id)
+            INSERT INTO enemy_events (round_id, occurred_at, kind, enemy_name, victim_steam_id, killer_steam_id)
             VALUES ({Literal(roundId)}, {Timestamp(time)}, {Literal(kind)},
-                    {Literal(string.IsNullOrWhiteSpace(enemyName) ? null : enemyName)}, {Literal(victim)});
+                    {Literal(string.IsNullOrWhiteSpace(enemyName) ? null : enemyName)}, {Literal(victim)}, {Literal(killer)});
         ");
     }
 
