@@ -155,7 +155,11 @@ public sealed class TracerPlugin : BaseUnityPlugin
             };
             int? healthBefore = __originalMethod.DeclaringType?.Name == "PlayerHealth" &&
                 __originalMethod.Name == "Hurt" ? TraceFields.Read(__instance, "health") as int? : null;
-            __state = new Observation(DateTime.UtcNow, fields, wasAlive, healthBefore);
+            __state = new Observation(DateTime.UtcNow, fields, wasAlive, healthBefore)
+            {
+                WasRestarting = __originalMethod.DeclaringType?.Name == "RunManager" &&
+                    __originalMethod.Name == "ChangeLevel" && TraceFields.Read(__instance, "restarting") is true
+            };
             tracer.CaptureWeaponContext($"{__originalMethod.DeclaringType?.Name}.{__originalMethod.Name}",
                 __instance, __args, __state);
         }
@@ -278,6 +282,7 @@ public sealed class TracerPlugin : BaseUnityPlugin
                         RecordWeapon(hitWeapon.Melee ? "melee_hit" : "gun_hit", hitWeapon, damage, startedAt);
                     break;
                 case "RunManager.ChangeLevel" when args.Length == 3 &&
+                    !observation.WasRestarting &&
                     TraceFields.Read(instance, "restarting") is true:
                     lastEnemyHits.Clear();
                     lethalHits.Clear();
@@ -472,6 +477,7 @@ public sealed class TracerPlugin : BaseUnityPlugin
         public StringBuilder Fields { get; }
         public bool WasAlive { get; }
         public int? HealthBefore { get; }
+        public bool WasRestarting { get; set; }
         public WeaponUse? Weapon { get; set; }
         public WeaponUse? PreviousWeapon { get; set; }
         public object? Attacker { get; set; }

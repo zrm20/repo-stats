@@ -102,14 +102,18 @@ internal sealed class RoundStore : IDisposable
 
     internal void ChangeLevel(string? playableLevel, bool betweenRounds, bool completed, bool failed, DateTime time)
     {
-        if (failed || (playableLevel == null && !betweenRounds))
+        if (failed)
         {
-            EndRun(failed ? "failed" : "left_playable_levels", Outcome(completed, failed), time);
+            EndRun("failed", "failed", time);
+        }
+        else if (playableLevel == null && !betweenRounds)
+        {
+            EndRun("left_playable_levels", Outcome(completed), time);
             return;
         }
         else if (roundId != null)
         {
-            db.Execute(CloseRound(Outcome(completed, failed), time));
+            db.Execute(CloseRound(Outcome(completed), time));
             roundId = null;
         }
 
@@ -256,8 +260,7 @@ internal sealed class RoundStore : IDisposable
     private static bool IsSteamId(string? id) =>
         ulong.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out ulong parsed) && parsed != 0;
 
-    private static string Outcome(bool completed, bool failed) =>
-        failed ? "failed" : completed ? "completed" : "interrupted";
+    private static string Outcome(bool completed) => completed ? "completed" : "interrupted";
 
     private static string Timestamp(DateTime time) => Literal(time.ToString("O", CultureInfo.InvariantCulture));
     private static string NewId() => Guid.NewGuid().ToString("N");
