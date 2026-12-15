@@ -58,6 +58,8 @@ async function checkViewer(args, color) {
     assert.deepEqual(players.find(player => player.id === '123'), {
       id: '123', name: 'Test Player', color, rounds: 3, runs: 2,
       loss: { events: 2, value: 1734 },
+      kills: [],
+      weapons: [],
       deaths: color ? [['Test Enemy', 1]] : []
     });
     assert.deepEqual(players.find(player => player.id === '456').loss, { events: 0, value: 0 });
