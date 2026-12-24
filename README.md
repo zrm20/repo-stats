@@ -1,10 +1,15 @@
 # R.E.P.O. Statistics Mod
 
+Track all work in [GitHub Issues](https://github.com/zrm20/repo-stats/issues).
+See [Contributing](CONTRIBUTING.md) to report a bug, propose a mod or pick up work.
+Agents start with [AGENTS.md](AGENTS.md).
+
 ## Repository layout
 
 - [Recorder](src/recorder) contains the Windows BepInEx plugin that captures gameplay and writes statistics to SQLite.
 - [Viewer](src/viewer) contains the React web app and local server that reads the database and displays statistics.
 - [Database](src/database) contains the SQLite schema and migrations. The recorder embeds these files in its DLL, and the viewer release smoke test uses them to create its test database.
+- [Other mods](other-mods) contains independent gameplay plugins such as [BellaBlaster](other-mods/BellaBlaster).
 
 ## Rebuild and install plugins
 
