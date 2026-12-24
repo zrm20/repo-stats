@@ -6,6 +6,27 @@
 - [Viewer](src/viewer) contains the React web app and local server that reads the database and displays statistics.
 - [Database](src/database) contains the SQLite schema and migrations. The recorder embeds these files in its DLL, and the viewer release smoke test uses them to create its test database.
 
+## Rebuild and install plugins
+
+Run these commands in PowerShell from the repository root with the .NET SDK installed. The tracer needs the DLLs in [Build from source](#build-from-source). BellaBlaster uses the game and BepInEx assemblies. Put the game folder path on one line in the ignored `PATH_TO_REPO.txt` or pass `-GameDir 'D:\SteamLibrary\steamapps\common\REPO'`.
+
+```powershell
+# Rebuild both in Release without installing
+./scripts/Build-Plugins.ps1
+
+# Rebuild one in Debug
+./scripts/Build-Plugins.ps1 -Plugin BellaBlaster -Configuration Debug
+
+# Preview, then rebuild and install just the tracer
+./scripts/Build-Plugins.ps1 -Plugin RepoStats.Tracer -Install -WhatIf
+./scripts/Build-Plugins.ps1 -Plugin RepoStats.Tracer -Install
+
+# Rebuild and install both
+./scripts/Build-Plugins.ps1 -Plugin All -Install
+```
+
+Quit the game before installing. After all selected builds succeed, the script replaces matching DLLs in the existing `BepInEx/plugins` folder. Other plugins and settings stay in place. For a mod manager, add `-PluginsDir 'D:\Profiles\MyProfile\BepInEx\plugins'` to target the active profile.
+
 ## Product vision
 
 Build a passive statistics collection mod for R.E.P.O. that records multiplayer gameplay and provides meaningful short-term and lifetime statistics without altering gameplay.
