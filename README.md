@@ -13,24 +13,22 @@ Agents start with [AGENTS.md](AGENTS.md).
 
 ## Rebuild and install plugins
 
-Run these commands in PowerShell from the repository root with the .NET SDK installed. The tracer needs the DLLs in [Build from source](#build-from-source). BellaBlaster uses the game and BepInEx assemblies. Put the game folder path on one line in the ignored `PATH_TO_REPO.txt` or pass `-GameDir 'D:\SteamLibrary\steamapps\common\REPO'`.
+Use Git Bash on Windows or Bash on Linux. The scripts require Perl with `JSON::PP` (included in Git for Windows) and GNU coreutils. Building requires the .NET 8 SDK or newer, a local REPO installation and BepInEx. On Linux, point to the Windows game files in your Steam library.
 
-```powershell
-# Rebuild both in Release without installing
-./scripts/Build-Plugins.ps1
-
-# Rebuild one in Debug
-./scripts/Build-Plugins.ps1 -Plugin BellaBlaster -Configuration Debug
-
-# Preview, then rebuild and install just the tracer
-./scripts/Build-Plugins.ps1 -Plugin RepoStats.Tracer -Install -WhatIf
-./scripts/Build-Plugins.ps1 -Plugin RepoStats.Tracer -Install
-
-# Rebuild and install both
-./scripts/Build-Plugins.ps1 -Plugin All -Install
+```bash
+bash scripts/init.sh
+bash scripts/plugins.sh
 ```
 
-Quit the game before installing. After all selected builds succeed, the script replaces matching DLLs in the existing `BepInEx/plugins` folder. Other plugins and settings stay in place. For a mod manager, add `-PluginsDir 'D:\Profiles\MyProfile\BepInEx\plugins'` to target the active profile.
+Run init once from the repository root. Enter the game directory containing `REPO_Data/Managed` without quotes. On Windows, use a path like `D:/SteamLibrary/steamapps/common/REPO`. Init offers the old `PATH_TO_REPO.txt` value if present. Press Enter for the game's `BepInEx/plugins` directory or enter your mod manager's active profile plugins directory.
+
+Init saves `gameDir` and `pluginsDir` in the ignored `repo-stats.local.json`. Edit that file to change paths. The scripts use BepInEx assemblies from the profile's sibling `core` directory when present and otherwise use the game's `BepInEx/core`.
+
+Quit the game before installing or uninstalling. Run `bash scripts/plugins.sh` each time you want to manage mods. Choose an action, then enter `1` for RepoStats.Tracer, `2` for BellaBlaster or `1 2` for both. Press Enter on an empty prompt to cancel.
+
+- **Install/update** rebuilds the selected mods in Release from your current checkout. Once all builds succeed, it replaces the selected DLLs in the displayed plugins directory.
+- **Uninstall** removes only the selected DLLs from that directory. It preserves the statistics database, SQLite sidecar files, settings and other plugins.
+- **Build only** produces Release DLLs under each project's `bin/Release/netstandard2.1` directory.
 
 ## Product vision
 

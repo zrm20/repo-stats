@@ -3,3 +3,4 @@
 refs/
 /dist/
 PATH_TO_REPO.txt
+/repo-stats.local.json
