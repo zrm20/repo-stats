@@ -8,6 +8,7 @@
     <BepInExCore Condition="'$(BepInExCore)' == ''">$(RepoGameDir)/BepInEx/core</BepInExCore>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="Unity.InputSystem" HintPath="$(GameManaged)/Unity.InputSystem.dll" Private="false" />
     <Reference Include="BepInEx" HintPath="$(BepInExCore)/BepInEx.dll" Private="false" />
     <Reference Include="0Harmony" HintPath="$(BepInExCore)/0Harmony.dll" Private="false" />
     <Reference Include="Assembly-CSharp" HintPath="$(GameManaged)/Assembly-CSharp.dll" Private="false" />
