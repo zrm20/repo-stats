@@ -9,7 +9,7 @@ Agents start with [AGENTS.md](AGENTS.md).
 - [Recorder](src/recorder) contains the Windows BepInEx plugin that captures gameplay and writes statistics to SQLite.
 - [Viewer](src/viewer) contains the React web app and local server that reads the database and displays statistics.
 - [Database](src/database) contains the SQLite schema and migrations. The recorder embeds these files in its DLL, and the viewer release smoke test uses them to create its test database.
-- [Other mods](other-mods) contains independent gameplay plugins such as [BellaBlaster](other-mods/BellaBlaster).
+- [Other mods](other-mods) contains independent gameplay plugins including [BellaBlaster](other-mods/BellaBlaster) and [DuckMultiplier](other-mods/DuckMultiplier).
 
 ## Rebuild and install plugins
 
@@ -24,7 +24,7 @@ Run init once from the repository root. Enter the game directory containing `REP
 
 Init saves `gameDir` and `pluginsDir` in the ignored `repo-stats.local.json`. Edit that file to change paths. The scripts use BepInEx assemblies from the profile's sibling `core` directory when present and otherwise use the game's `BepInEx/core`.
 
-Quit the game before installing or uninstalling. Run `bash scripts/plugins.sh` each time you want to manage mods. Choose an action, then enter `1` for RepoStats.Tracer, `2` for BellaBlaster or `1 2` for both. Press Enter on an empty prompt to cancel.
+Quit the game before installing or uninstalling. Run `bash scripts/plugins.sh` each time you want to manage mods. Choose an action, then enter `1` for RepoStats.Tracer, `2` for BellaBlaster or `3` for DuckMultiplier. Combine selections with spaces, such as `1 2 3` for all three. Press Enter on an empty prompt to cancel.
 
 - **Install/update** rebuilds the selected mods in Release from your current checkout. Once all builds succeed, it replaces the selected DLLs in the displayed plugins directory.
 - **Uninstall** removes only the selected DLLs from that directory. It preserves the statistics database, SQLite sidecar files, settings and other plugins.
