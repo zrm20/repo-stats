@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net$(NETCoreAppMaximumVersion)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RepoGameDir Condition="'$(RepoGameDir)' == ''">C:/Program Files (x86)/Steam/steamapps/common/REPO</RepoGameDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../LovePotion.csproj" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(RepoGameDir)/REPO_Data/Managed/Newtonsoft.Json.dll" />
+  </ItemGroup>
+</Project>
