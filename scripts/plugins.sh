@@ -38,13 +38,15 @@ esac
 echo "1) RepoStats.Tracer"
 echo "2) BellaBlaster"
 echo "3) DuckMultiplier"
-read -r -p "Mods (e.g. 1 2 3, Enter to cancel): " -a choices
+echo "4) LovePotion"
+read -r -p "Mods (e.g. 1 2 3 4, Enter to cancel): " -a choices
 selected=()
 for choice in "${choices[@]}"; do
     case $choice in
         1) selected[1]=RepoStats.Tracer ;;
         2) selected[2]=BellaBlaster ;;
         3) selected[3]=DuckMultiplier ;;
+        4) selected[4]=LovePotion ;;
         *) echo "Invalid mod selection." >&2; exit 1 ;;
     esac
 done
@@ -84,7 +86,7 @@ for name in "${selected[@]}"; do
             project=src/recorder
             options=("-p:TracerReferences=$core" "-p:TracerUnityReferences=$game/REPO_Data/Managed")
             ;;
-        BellaBlaster|DuckMultiplier)
+        BellaBlaster|DuckMultiplier|LovePotion)
             project=other-mods/$name
             options=("-p:RepoGameDir=$game" "-p:BepInExCore=$core")
             ;;
@@ -101,7 +103,7 @@ if [[ $action == 3 ]]; then exit 0; fi
 
 # Stage complete files on the destination filesystem before replacing DLLs.
 stage=$(mktemp -d "$plugins/.repo-stats.XXXXXX")
-trap 'rm -f -- "$stage/RepoStats.Tracer.dll" "$stage/BellaBlaster.dll" "$stage/DuckMultiplier.dll"; rmdir -- "$stage"' EXIT
+trap 'rm -f -- "$stage/RepoStats.Tracer.dll" "$stage/BellaBlaster.dll" "$stage/DuckMultiplier.dll" "$stage/LovePotion.dll"; rmdir -- "$stage"' EXIT
 for dll in "${outputs[@]}"; do
     target=$plugins/${dll##*/}
     if [[ -L $target || -d $target ]]; then
