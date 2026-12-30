@@ -1,0 +1,10 @@
+{
+  "name": "EnemyOrbMerge",
+  "version_number": "5.4.0",
+  "website_url": "",
+  "description": "【Host Only MOD】Merges touching enemy orbs into one orb with indestructible-priority selection and optimized contact processing.敵オーブ同士を接触させると1つにまとまるMOD",
+  "dependencies": [
+    "BepInEx-BepInExPack-5.4.2304",
+    "TheRavenNest-UnlimitedOrbs-1.0.3"
+  ]
+}
