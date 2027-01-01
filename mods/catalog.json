@@ -1,0 +1,33 @@
+[
+  {
+    "id": "RepoStats.Tracer",
+    "kind": "source",
+    "path": "source/RepoStats.Tracer/RepoStats.Tracer.csproj",
+    "requirement": "host-only",
+    "dependencies": ["BepInEx-BepInExPack"]
+  },
+  {
+    "id": "BellaBlaster",
+    "kind": "source",
+    "path": "source/BellaBlaster/BellaBlaster.csproj",
+    "requirement": "host-only",
+    "dependencies": ["BepInEx-BepInExPack"]
+  },
+  {
+    "id": "DuckMultiplier",
+    "kind": "source",
+    "path": "source/DuckMultiplier/DuckMultiplier.csproj",
+    "requirement": "host-only",
+    "dependencies": ["BepInEx-BepInExPack"]
+  },
+  {
+    "id": "EnemyOrbMerge",
+    "kind": "prebuilt",
+    "path": "prebuilt/REPO_JP-EnemyOrbMerge-5.4.0",
+    "requirement": "host-only",
+    "dependencies": [
+      "BepInEx-BepInExPack-5.4.2304",
+      "TheRavenNest-UnlimitedOrbs-1.0.3"
+    ]
+  }
+]

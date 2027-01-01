@@ -6,10 +6,25 @@ Agents start with [AGENTS.md](AGENTS.md).
 
 ## Repository layout
 
-- [Recorder](src/recorder) contains the Windows BepInEx plugin that captures gameplay and writes statistics to SQLite.
-- [Viewer](src/viewer) contains the React web app and local server that reads the database and displays statistics.
-- [Database](src/database) contains the SQLite schema and migrations. The recorder embeds these files in its DLL, and the viewer release smoke test uses them to create its test database.
-- [Other mods](other-mods) contains independent gameplay plugins including [BellaBlaster](other-mods/BellaBlaster) and [DuckMultiplier](other-mods/DuckMultiplier).
+- [Recorder](mods/source/RepoStats.Tracer) contains the Windows BepInEx plugin that captures gameplay and writes statistics to SQLite.
+- [Viewer](stats/viewer) contains the React web app and local server that reads the database and displays statistics.
+- [Database](stats/database) contains the SQLite schema and migrations. The recorder embeds these files in its DLL, and the viewer release smoke test uses them to create its test database.
+- [Source mods](mods/source) includes the recorder and gameplay plugins such as [BellaBlaster](mods/source/BellaBlaster) and [DuckMultiplier](mods/source/DuckMultiplier).
+- [Prebuilt packages](mods/prebuilt) contains third-party mods with their original manifests and assets. The [catalog](mods/catalog.json) lists both kinds.
+
+## Mod catalog
+
+`mods/catalog.json` is an ordered array. Each entry describes one mod.
+
+| Field | Contract |
+| --- | --- |
+| `id` | Stable, case-insensitively unique name. Start with an ASCII letter or digit and use only ASCII letters, digits, dots, underscores and hyphens. |
+| `kind` | `source` for a .NET project or `prebuilt` for an intact package. |
+| `path` | Relative to `mods/` with forward slashes. Use `source/<id>/<id>.csproj` or `prebuilt/<package-directory>`. |
+| `requirement` | `host-only` for the host or `everyone` for the host and every guest. |
+| `dependencies` | Array of Thunderstore package identifiers. Copy prebuilt dependencies verbatim from the manifest. Source projects declare the BepInEx pack without a version pin. Use an empty array when there are no dependencies. |
+
+To add a source mod, append its entry and build a single `<id>.dll` for `netstandard2.1`. The menu numbers source entries in catalog order. It passes `RepoGameDir` and `BepInExCore` to each build, along with `TracerReferences` and `TracerUnityReferences` for the recorder. The menu currently manages source DLLs only. Prebuilt installation and dependency resolution are tracked in [#14](https://github.com/zrm20/repo-stats/issues/14).
 
 ## Rebuild and install plugins
 
@@ -88,7 +103,7 @@ A C# plugin using BepInEx and Harmony that captures gameplay events and persists
 
 ## Stats viewer
 
-The [web viewer](src/viewer/README.md) opens player and crew profiles in your browser using the local recorder database. Download and extract the Windows x64 ZIP or Linux x64 tarball from GitHub Releases. Both include the Node runtime and the built web app.
+The [web viewer](stats/viewer/README.md) opens player and crew profiles in your browser using the local recorder database. Download and extract the Windows x64 ZIP or Linux x64 tarball from GitHub Releases. Both include the Node runtime and the built web app.
 
 On Windows, run `./repo-stats-viewer.cmd` from the extracted folder to open the local tracer database. On Linux, run `./repo-stats-viewer --db /path/to/stats.db` with a copied or mounted tracer database.
 
@@ -96,12 +111,12 @@ On Windows, run `./repo-stats-viewer.cmd` from the extracted folder to open the 
 
 The [first tester prerelease](https://github.com/zrm20/repo-stats/releases/tag/tester-v0.1.0) was assembled manually and verified on Linux with Proton. Use a new `tester-v*` tag for each update. These tags require a manual release upload. The `viewer-v*` workflow publishes viewer archives only.
 
-1. Start with a clean checkout of the commit you intend to tag. Build the tracer with the .NET SDK and the four DLLs in `refs/` listed under [Build from source](#build-from-source). Run `dotnet build src/recorder -c Release` to produce `src/recorder/bin/Release/netstandard2.1/RepoStats.Tracer.dll`. The references are local build inputs.
+1. Start with a clean checkout of the commit you intend to tag. Build the tracer with the .NET SDK and the four DLLs in `refs/` listed under [Build from source](#build-from-source). Run `dotnet build mods/source/RepoStats.Tracer -c Release` to produce `mods/source/RepoStats.Tracer/bin/Release/netstandard2.1/RepoStats.Tracer.dll`. The references are local build inputs.
 2. On Linux x64 with official Node.js 24 and PowerShell, run the commands below from the repository root. The package script bundles Node and the built viewer. The smoke test exercises the packaged launcher with a test database.
 
    ```sh
-   pwsh -File src/viewer/package-release.ps1 -OutputDirectory dist/tester-build
-   node src/viewer/smoke-release.mjs dist/tester-build/repo-stats-viewer-linux-x64/repo-stats-viewer
+   pwsh -File stats/viewer/package-release.ps1 -OutputDirectory dist/tester-build
+   node stats/viewer/smoke-release.mjs dist/tester-build/repo-stats-viewer-linux-x64/repo-stats-viewer
    ```
 
 3. Rename the staged viewer directory to `repo-stats-tester-<version>-linux-x64`, where `<version>` includes the leading `v`. Copy `RepoStats.Tracer.dll` and the previous release's `INSTALL.txt` into that directory beside `repo-stats-viewer`. Update the instructions if the install steps changed. Keep the launcher and `runtime/node` executable. Archive just that directory as a `.tar.gz` with the same name. Check the archive for the launcher, `app/`, `runtime/`, DLL, and instructions. Include only these files and directories so local databases and build references stay out of the release.
@@ -175,12 +190,12 @@ Use the .NET 8 SDK or newer on macOS, Windows, or Linux. Create a `refs` folder 
 You can copy these references from the PC to the Mac once and reuse them. The tracer finds game methods at runtime, so compilation does not require `Assembly-CSharp.dll`.
 
 ```sh
-dotnet build src/recorder -c Release
+dotnet build mods/source/RepoStats.Tracer -c Release
 ```
 
 If the machine is offline, add `-p:NuGetAudit=false`. This project uses local DLL references and has no NuGet package dependencies.
 
-The build writes `src/recorder/bin/Release/netstandard2.1/RepoStats.Tracer.dll`. Install that DLL on the host.
+The build writes `mods/source/RepoStats.Tracer/bin/Release/netstandard2.1/RepoStats.Tracer.dll`. Install that DLL on the host.
 
 ### SQLite persistence on Windows
 
@@ -229,7 +244,7 @@ With Node.js 22.13 or newer, find the playable round's `LevelGenerator.Start` li
 in `RepoStats.Tracer.log`. Pass its `session` and `seq` values to preview the import.
 
 ```powershell
-node src/recorder/backfill-round.mjs <tracer-log> <session> <seq>
+node mods/source/RepoStats.Tracer/backfill-round.mjs <tracer-log> <session> <seq>
 ```
 
 Add `--apply` to back up and update `%LOCALAPPDATA%\RepoStats\stats.db`.

@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 
-const usage = 'Usage: node src/recorder/backfill-round.mjs <tracer-log> <session> <LevelGenerator.Start sequence> [--db <stats.db>] [--apply]';
+const usage = 'Usage: node mods/source/RepoStats.Tracer/backfill-round.mjs <tracer-log> <session> <LevelGenerator.Start sequence> [--db <stats.db>] [--apply]';
 
 function readRound(log, session, startSequence) {
   const rows = [];
@@ -108,12 +108,12 @@ async function importRound(dbPath, round) {
     db.exec('BEGIN IMMEDIATE');
     try {
       if (existing.get(round.level, round.start)) throw new Error('The round was added during backup.');
-      db.exec(readFileSync(new URL('../database/schema.sql', import.meta.url), 'utf8'));
+      db.exec(readFileSync(new URL('../../../stats/database/schema.sql', import.meta.url), 'utf8'));
       if (db.prepare('PRAGMA user_version').get().user_version === 0) {
-        db.exec(readFileSync(new URL('../database/migration-001.sql', import.meta.url), 'utf8'));
+        db.exec(readFileSync(new URL('../../../stats/database/migration-001.sql', import.meta.url), 'utf8'));
       }
       if (db.prepare('PRAGMA user_version').get().user_version === 1) {
-        db.exec(readFileSync(new URL('../database/migration-002.sql', import.meta.url), 'utf8'));
+        db.exec(readFileSync(new URL('../../../stats/database/migration-002.sql', import.meta.url), 'utf8'));
       }
       const runId = randomUUID().replaceAll('-', '');
       const roundId = randomUUID().replaceAll('-', '');

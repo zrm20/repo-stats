@@ -35,23 +35,51 @@ case $action in
     *) echo "Invalid action." >&2; exit 1 ;;
 esac
 
-echo "1) RepoStats.Tracer"
-echo "2) BellaBlaster"
-echo "3) DuckMultiplier"
+catalog=$(perl -MJSON::PP -0777 -ne '
+    my $mods = decode_json($_);
+    die "Expected an array in mods/catalog.json\n" unless ref($mods) eq "ARRAY";
+    my %seen;
+    for my $mod (@$mods) {
+        die "Invalid catalog entry\n" unless ref($mod) eq "HASH";
+        my ($id, $kind, $path, $requirement) = @$mod{qw(id kind path requirement)};
+        die "Invalid or duplicate mod ID\n"
+            unless defined($id) && $id =~ /\A[A-Za-z0-9][A-Za-z0-9_.-]*\z/ && !$seen{lc $id}++;
+        die "Invalid catalog entry for $id\n"
+            unless $kind =~ /\A(?:source|prebuilt)\z/
+                && $requirement =~ /\A(?:host-only|everyone)\z/
+                && ref($mod->{dependencies}) eq "ARRAY";
+        next if $kind eq "prebuilt";
+        die "Invalid source project path for $id\n"
+            unless $path =~ m{\Asource/(?:[A-Za-z0-9_ -][A-Za-z0-9_. -]*/)+\Q$id\E\.csproj\z}
+                && -f "mods/$path";
+        print "$id\tmods/$path\n";
+    }
+' mods/catalog.json)
+if [[ -z $catalog ]]; then
+    echo "No source mods in the catalog." >&2
+    exit 1
+fi
+names=()
+projects=()
+while IFS=$'\t' read -r name project; do
+    names+=("$name")
+    projects+=("$project")
+    echo "${#names[@]}) $name"
+done <<< "$catalog"
 read -r -p "Mods (e.g. 1 2 3, Enter to cancel): " -a choices
 selected=()
 for choice in "${choices[@]}"; do
-    case $choice in
-        1) selected[1]=RepoStats.Tracer ;;
-        2) selected[2]=BellaBlaster ;;
-        3) selected[3]=DuckMultiplier ;;
-        *) echo "Invalid mod selection." >&2; exit 1 ;;
-    esac
+    if [[ ! $choice =~ ^[1-9][0-9]{0,8}$ || $choice -gt ${#names[@]} ]]; then
+        echo "Invalid mod selection." >&2
+        exit 1
+    fi
+    selected[choice-1]=1
 done
 if (( ${#selected[@]} == 0 )); then exit 0; fi
 
 if [[ $action == 2 ]]; then
-    for name in "${selected[@]}"; do
+    for index in "${!selected[@]}"; do
+        name=${names[index]}
         target=$plugins/$name.dll
         if [[ -f $target || -L $target ]]; then
             rm -- "$target"
@@ -78,19 +106,12 @@ fi
 
 # Finish all builds before replacing any installed DLL.
 outputs=()
-for name in "${selected[@]}"; do
-    case $name in
-        RepoStats.Tracer)
-            project=src/recorder
-            options=("-p:TracerReferences=$core" "-p:TracerUnityReferences=$game/REPO_Data/Managed")
-            ;;
-        BellaBlaster|DuckMultiplier)
-            project=other-mods/$name
-            options=("-p:RepoGameDir=$game" "-p:BepInExCore=$core")
-            ;;
-    esac
-    dotnet build "$project/$name.csproj" -c Release --no-incremental "${options[@]}"
-    dll=$project/bin/Release/netstandard2.1/$name.dll
+for index in "${!selected[@]}"; do
+    project=${projects[index]}
+    dotnet build "$project" -c Release --no-incremental \
+        "-p:RepoGameDir=$game" "-p:BepInExCore=$core" \
+        "-p:TracerReferences=$core" "-p:TracerUnityReferences=$game/REPO_Data/Managed"
+    dll=${project%/*}/bin/Release/netstandard2.1/${names[index]}.dll
     if [[ ! -f $dll ]]; then
         echo "Missing build output: $dll" >&2
         exit 1
@@ -101,7 +122,7 @@ if [[ $action == 3 ]]; then exit 0; fi
 
 # Stage complete files on the destination filesystem before replacing DLLs.
 stage=$(mktemp -d "$plugins/.repo-stats.XXXXXX")
-trap 'rm -f -- "$stage/RepoStats.Tracer.dll" "$stage/BellaBlaster.dll" "$stage/DuckMultiplier.dll"; rmdir -- "$stage"' EXIT
+trap 'for dll in "${outputs[@]}"; do rm -f -- "$stage/${dll##*/}"; done; rmdir -- "$stage"' EXIT
 for dll in "${outputs[@]}"; do
     target=$plugins/${dll##*/}
     if [[ -L $target || -d $target ]]; then
@@ -110,8 +131,8 @@ for dll in "${outputs[@]}"; do
     fi
     cp -- "$dll" "$stage/"
 done
-for name in "${selected[@]}"; do
-    target=$plugins/$name.dll
-    mv -fT -- "$stage/$name.dll" "$target"
+for dll in "${outputs[@]}"; do
+    target=$plugins/${dll##*/}
+    mv -fT -- "$stage/${dll##*/}" "$target"
     echo "Installed $target"
 done

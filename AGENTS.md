@@ -49,8 +49,8 @@ Never publish raw logs, secrets, player identifiers or private session details.
 
 ## Repository boundaries
 
-- Keep `src/recorder` passive. Check database and viewer compatibility when changing
-  recorded events. Gameplay changes belong under `other-mods/<ModName>/`.
+- Keep `mods/source/RepoStats.Tracer` passive. Check database and viewer compatibility when changing
+  recorded events. Gameplay changes belong under `mods/source/<ModName>/`.
 - Follow the [build instructions](README.md#rebuild-and-install-plugins). Build only
   affected plugins where practical. Installing into the game is a separate action.
 - Distinguish source inspection, successful builds, automated checks and actual

@@ -18,7 +18,7 @@ personal paths and secrets before posting.
 Describe the problem and what a player should experience. Say whether it belongs
 to an existing mod or a new one. Examples are welcome. No technical plan is required.
 The Tracer records gameplay events to SQLite. Independent gameplay mods live in
-`other-mods/`, starting with [BellaBlaster](other-mods/BellaBlaster).
+`mods/source/`, starting with [BellaBlaster](mods/source/BellaBlaster).
 
 ## Work on an issue
 

@@ -1,4 +1,4 @@
-﻿# Bella Blaster 0.3.0
+# Bella Blaster 0.3.0
 
 During a playable level, the host rolls once when any player's Photon Blaster finishes charging. The default chance is 10%. A hit spends one battery bar, skips the beam and starts normal cooldown. Bella drops in front of the muzzle when space allows. If the muzzle is blocked, the plugin looks for nearby space, including around the holder's feet. If placement fails after retries, the shot stays suppressed and the plugin logs the failure.
 
@@ -25,11 +25,11 @@ To adjust the odds, edit `BellaChancePercent` in the existing file and restart t
 From the repository root, run these commands in PowerShell.
 
 ```powershell
-dotnet build other-mods/BellaBlaster -c Release
-.\other-mods\BellaBlaster\Test-BellaRoll.ps1
+dotnet build mods/source/BellaBlaster -c Release
+.\mods/source\BellaBlaster\Test-BellaRoll.ps1
 ```
 
-The DLL is in `other-mods/BellaBlaster/bin/Release/netstandard2.1/`. Set `-p:RepoGameDir="C:/path/to/REPO"` if Steam uses a different library. Set `-p:BepInExCore="C:/path/to/BepInEx/core"` if the game and BepInEx are in separate folders.
+The DLL is in `mods/source/BellaBlaster/bin/Release/netstandard2.1/`. Set `-p:RepoGameDir="C:/path/to/REPO"` if Steam uses a different library. Set `-p:BepInExCore="C:/path/to/BepInEx/core"` if the game and BepInEx are in separate folders.
 
 The test compiles the plugin's roll helper and supplies every roll from 0 through 99 at each percentage. It checks the default, hit count and number of draws. Gameplay and networking require the live checks below.
 
