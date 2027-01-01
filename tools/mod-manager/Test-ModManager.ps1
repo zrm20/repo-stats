@@ -9,9 +9,9 @@ $bundle = "$root/bundle"
 $target = "$plugins/Shared.dll"
 $ledger = "$plugins/.repo-stats/installed.json"
 
-function Invoke-Manager($operation, $expectedError) {
+function Invoke-Manager($operation, $expectedError, $scope = 'client', [string[]]$ids = @()) {
     $ErrorActionPreference = 'Continue'
-    $output = dotnet $manager $operation client $plugins $bundle 2>&1
+    $output = dotnet $manager $operation $scope $plugins $bundle @ids 2>&1
     if ($expectedError) {
         if (!$LASTEXITCODE -or "$output" -notlike "*$expectedError*") { throw "Expected $expectedError. $output" }
     } elseif ($LASTEXITCODE) { throw "$output" }
@@ -64,8 +64,13 @@ try {
     Invoke-Manager remove
     Invoke-Manager remove
     if (Test-Path $target) { throw 'Removal failed' }
+    Invoke-Manager remove $null host Shared
     Copy-Item $source $target
     Invoke-Manager install 'Unmanaged DLL'
+    Invoke-Manager remove 'Unmanaged DLL' host Shared
+    if ((Get-FileHash $target).Hash -ne $new) {
+        throw 'Unmanaged host removal must report the conflict and preserve the DLL'
+    }
     'Mod manager checks passed.'
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force

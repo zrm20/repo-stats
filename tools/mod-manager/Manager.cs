@@ -96,6 +96,17 @@ public sealed class Manager
         {
             if (groups.TryGetValue(id, out var current) && current.Shared != shared)
                 throw new InvalidDataException($"Invalid selection: {id}");
+            if (remove && current == null)
+            {
+                // Legacy installs have no ledger. Distinguish them from an absent mod.
+                Paths.Id(id);
+                foreach (var path in new[] { $"{id}.dll", $"{id}/{id}.dll" })
+                {
+                    var target = Paths.Within(plugins, path);
+                    if (File.Exists(target) && !before.ContainsKey(path))
+                        throw new IOException($"Unmanaged DLL: {target}. Move it outside the plugins directory to uninstall.");
+                }
+            }
             groups.Remove(id);
             if (remove)
                 continue;
