@@ -24,11 +24,11 @@ Agents start with [AGENTS.md](AGENTS.md).
 | `requirement` | `host-only` for the host or `everyone` for the host and every guest. |
 | `dependencies` | Array of Thunderstore package identifiers. Copy prebuilt dependencies verbatim from the manifest. Source projects declare the BepInEx pack without a version pin. Use an empty array when there are no dependencies. |
 
-To add a source mod, append its entry and build a single `<id>.dll` for `netstandard2.1`. The menu numbers source entries in catalog order. It passes `RepoGameDir` and `BepInExCore` to each build, along with `TracerReferences` and `TracerUnityReferences` for the recorder. The menu currently manages source DLLs only. Prebuilt installation and dependency resolution are tracked in [#14](https://github.com/zrm20/repo-stats/issues/14).
+To add a source mod, append its entry and build a single `<id>.dll` for `netstandard2.1`. The menu uses catalog order. It passes `RepoGameDir` and `BepInExCore` to each build, along with `TracerReferences` and `TracerUnityReferences` for the recorder. See the [mod manager](tools/mod-manager/README.md) for package layouts and dependencies.
 
 ## Rebuild and install plugins
 
-Use Git Bash on Windows or Bash on Linux. The scripts require Perl with `JSON::PP` (included in Git for Windows) and GNU coreutils. Building requires the .NET 8 SDK or newer, a local REPO installation and BepInEx. On Linux, point to the Windows game files in your Steam library.
+Use Git Bash on Windows or Bash on Linux. The scripts require Perl with `JSON::PP` (included in Git for Windows) and GNU coreutils. The menu builds the manager with the .NET 8 SDK or newer and runs it on .NET 8. Source builds require local REPO and BepInEx references. On Linux, point to the Windows game files in your Steam library.
 
 ```bash
 bash scripts/init.sh
@@ -39,11 +39,13 @@ Run init once from the repository root. Enter the game directory containing `REP
 
 Init saves `gameDir` and `pluginsDir` in the ignored `repo-stats.local.json`. Edit that file to change paths. The scripts use BepInEx assemblies from the profile's sibling `core` directory when present and otherwise use the game's `BepInEx/core`.
 
-Quit the game before installing or uninstalling. Run `bash scripts/plugins.sh` each time you want to manage mods. Choose an action, then enter `1` for RepoStats.Tracer, `2` for BellaBlaster or `3` for DuckMultiplier. Combine selections with spaces, such as `1 2 3` for all three. Press Enter on an empty prompt to cancel.
+Quit the game before installing or uninstalling. Run `bash scripts/plugins.sh` each time you want to manage mods. Choose an action, then enter `1` for RepoStats.Tracer, `2` for BellaBlaster or `3` for DuckMultiplier. Choose `4` for EnemyOrbMerge. Combine host selections with spaces, such as `1 4`. Choose `e` by itself to manage the entire everyone set. The current catalog contains only host mods. Press Enter on an empty prompt to cancel.
 
-- **Install/update** rebuilds the selected mods in Release from your current checkout. Once all builds succeed, it replaces the selected DLLs in the displayed plugins directory.
-- **Uninstall** removes only the selected DLLs from that directory. It preserves the statistics database, SQLite sidecar files, settings and other plugins.
+- **Install/update** builds selected source mods in Release, checks prebuilt packages and resolves dependencies before changing the target. EnemyOrbMerge needs BepInExPack 5.4.2304 and UnlimitedOrbs 1.0.3.
+- **Uninstall** removes tracked files for the selection and keeps dependencies still in use. It preserves the statistics database, SQLite sidecar files, settings and other plugins.
 - **Build only** produces Release DLLs under each project's `bin/Release/netstandard2.1` directory.
+
+Existing DLLs from the previous menu are unmanaged. Move them outside the plugins directory before installing with the new manager. Keep the per-directory `.repo-stats/installed.json` ledger for later updates and removal.
 
 ## Product vision
 
