@@ -44,11 +44,11 @@ For a quick cap check, set `MaxDucks = 3` and press F10 once. Look for `Duck rea
 Run these commands from the repository root in PowerShell.
 
 ```powershell
-dotnet build other-mods/DuckMultiplier -c Release
-.\other-mods\DuckMultiplier\Test-DuckGroups.ps1
+dotnet build mods/source/DuckMultiplier -c Release
+.\mods/source\DuckMultiplier\Test-DuckGroups.ps1
 ```
 
-The DLL is in `other-mods/DuckMultiplier/bin/Release/netstandard2.1/`. Use `-p:RepoGameDir="C:/path/to/REPO"` and `-p:BepInExCore="C:/path/to/BepInEx/core"` for a different installation. The cap checks exercise the same group accounting used by the plugin.
+The DLL is in `mods/source/DuckMultiplier/bin/Release/netstandard2.1/`. Use `-p:RepoGameDir="C:/path/to/REPO"` and `-p:BepInExCore="C:/path/to/BepInEx/core"` for a different installation. The cap checks exercise the same group accounting used by the plugin.
 
 ## Gameplay verification
 

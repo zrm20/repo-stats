@@ -3,15 +3,15 @@ name: Viewer
 on:
   push:
     paths:
-      - 'src/viewer/**'
-      - 'src/database/**'
+      - 'stats/viewer/**'
+      - 'stats/database/**'
       - '.github/workflows/viewer.yml'
     tags:
       - 'viewer-v*'
   pull_request:
     paths:
-      - 'src/viewer/**'
-      - 'src/database/**'
+      - 'stats/viewer/**'
+      - 'stats/database/**'
       - '.github/workflows/viewer.yml'
 
 permissions:
@@ -38,7 +38,7 @@ jobs:
           node-version: '24.x'
       - name: Package viewer
         shell: pwsh
-        run: ./src/viewer/package-release.ps1 -OutputDirectory dist
+        run: ./stats/viewer/package-release.ps1 -OutputDirectory dist
       - name: Smoke test the extracted release
         shell: pwsh
         env:
@@ -52,7 +52,7 @@ jobs:
           tar -xf $archive -C extracted
           if ($LASTEXITCODE -ne 0) { throw 'Archive extraction failed.' }
           $launcher = Join-Path (Resolve-Path "extracted/$name").Path $env:LAUNCHER
-          node ./src/viewer/smoke-release.mjs $launcher
+          node ./stats/viewer/smoke-release.mjs $launcher
           if ($LASTEXITCODE -ne 0) { throw 'Viewer smoke test failed.' }
       - uses: actions/upload-artifact@v4
         with:

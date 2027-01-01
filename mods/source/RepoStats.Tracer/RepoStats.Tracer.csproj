@@ -4,11 +4,11 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <Version>0.1.3</Version>
-    <TracerReferences Condition="'$(TracerReferences)' == ''">$(MSBuildThisFileDirectory)../../refs</TracerReferences>
+    <TracerReferences Condition="'$(TracerReferences)' == ''">$(MSBuildThisFileDirectory)../../../refs</TracerReferences>
     <TracerUnityReferences Condition="'$(TracerUnityReferences)' == ''">$(TracerReferences)</TracerUnityReferences>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="../database/*.sql" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../../stats/database/*.sql" LogicalName="%(Filename)%(Extension)" />
     <Reference Include="BepInEx" HintPath="$(TracerReferences)/BepInEx.dll" Private="false" />
     <Reference Include="0Harmony" HintPath="$(TracerReferences)/0Harmony.dll" Private="false" />
     <Reference Include="UnityEngine" HintPath="$(TracerUnityReferences)/UnityEngine.dll" Private="false" />
