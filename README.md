@@ -47,6 +47,10 @@ Quit the game before installing or uninstalling. Run `bash scripts/plugins.sh` e
 
 Existing DLLs from the previous menu are unmanaged. Move them outside the plugins directory before installing with the new manager. Keep the per-directory `.repo-stats/installed.json` ledger for later updates and removal.
 
+## Windows client installer
+
+See the [client installer guide](tools/client-installer/README.md) for local builds, manual sharing, Steam setup and terminal use. The build requires an everyone mod and a local versioned BepInEx pack.
+
 ## Product vision
 
 Build a passive statistics collection mod for R.E.P.O. that records multiplayer gameplay and provides meaningful short-term and lifetime statistics without altering gameplay.

@@ -16,16 +16,27 @@ public sealed class Manager
     private readonly string state;
     private readonly string catalogRoot;
     private readonly Selection selection;
+    private readonly string? previewLoader;
 
     public Manager(string plugins, string catalogRoot, Selection selection)
+        : this(plugins, catalogRoot, selection, null)
+    {
+    }
+
+    private Manager(string plugins, string catalogRoot, Selection selection, string? previewLoader)
     {
         this.plugins = Path.GetFullPath(plugins);
-        if (!Directory.Exists(this.plugins))
+        if (!Directory.Exists(this.plugins) && previewLoader == null)
             throw new DirectoryNotFoundException(this.plugins);
+        this.previewLoader = previewLoader;
         state = Paths.Within(this.plugins, ".repo-stats");
         this.catalogRoot = catalogRoot;
         this.selection = selection;
     }
+
+    // Preview a fresh client target against the bundled loader without creating game files.
+    internal static IReadOnlyList<Change> PreviewSetup(string plugins, string catalogRoot, string loader)
+        => new Manager(plugins, catalogRoot, Selection.Client, loader).Plan(false);
 
     internal static string Hash(string path)
     {
@@ -155,7 +166,7 @@ public sealed class Manager
             if (!names.TryAdd(Path.GetFileName(path), path))
                 throw new InvalidDataException($"Duplicate DLL: {path}");
         }
-        if (names.Count == 0)
+        if (names.Count == 0 || !Directory.Exists(plugins))
             return;
         foreach (var file in Directory.EnumerateFiles(plugins, "*", new EnumerationOptions
         {
@@ -257,32 +268,7 @@ public sealed class Manager
         const string loader = "BepInEx-BepInExPack";
         if (dependency == loader || dependency.StartsWith(loader + "-", StringComparison.Ordinal))
         {
-            var parent = Directory.GetParent(plugins)!.FullName;
-            if (!File.Exists(Paths.Within(parent, "core/BepInEx.dll")) ||
-                !File.Exists(Paths.Within(parent, "core/0Harmony.dll")))
-                return false;
-            if (dependency == loader)
-                return true;
-            var version = dependency[(loader.Length + 1)..];
-            if (!Version.TryParse(version, out _))
-                throw new InvalidDataException($"Invalid loader version: {dependency}");
-            var manifest = Paths.Within(parent, "manifest.json");
-            if (File.Exists(manifest))
-                return Matches(manifest, "BepInExPack", version);
-
-            // An existing manual installation may have no manifest. Compare its core
-            // to the supplied pack instead of inferring the pack version from a DLL.
-            var pack = Paths.Within(Path.GetFullPath(catalogRoot), "prebuilt/" + dependency);
-            var metadataPath = Paths.Within(pack, "manifest.json");
-            if (!File.Exists(metadataPath) || !Matches(metadataPath, "BepInExPack", version))
-                return false;
-            foreach (var file in new[] { "BepInEx.dll", "0Harmony.dll" })
-            {
-                var reference = Paths.Within(pack, "BepInExPack/BepInEx/core/" + file);
-                if (!File.Exists(reference) || Hash(reference) != Hash(Paths.Within(parent, "core/" + file)))
-                    return false;
-            }
-            return true;
+            return HasLoader(previewLoader ?? Directory.GetParent(plugins)!.FullName, catalogRoot, dependency);
         }
 
         var parts = dependency.Split('-');
@@ -292,6 +278,36 @@ public sealed class Manager
         var metadata = Paths.Within(directory, "manifest.json");
         return File.Exists(metadata) && Matches(metadata, parts[1], parts[2]) &&
             File.Exists(Paths.Within(directory, parts[1] + ".dll"));
+    }
+
+    internal static bool HasLoader(string parent, string catalogRoot, string dependency)
+    {
+        const string loader = "BepInEx-BepInExPack";
+        if (!File.Exists(Paths.Within(parent, "core/BepInEx.dll")) ||
+            !File.Exists(Paths.Within(parent, "core/0Harmony.dll")))
+            return false;
+        if (dependency == loader)
+            return true;
+        var version = dependency[(loader.Length + 1)..];
+        if (!Version.TryParse(version, out _))
+            throw new InvalidDataException($"Invalid loader version: {dependency}");
+        var manifest = Paths.Within(parent, "manifest.json");
+        if (File.Exists(manifest))
+            return Matches(manifest, "BepInExPack", version);
+
+        // An existing manual installation may have no manifest. Compare its core
+        // to the supplied pack instead of inferring the pack version from a DLL.
+        var pack = Paths.Within(Path.GetFullPath(catalogRoot), "prebuilt/" + dependency);
+        var metadataPath = Paths.Within(pack, "manifest.json");
+        if (!File.Exists(metadataPath) || !Matches(metadataPath, "BepInExPack", version))
+            return false;
+        foreach (var file in new[] { "BepInEx.dll", "0Harmony.dll" })
+        {
+            var reference = Paths.Within(pack, "BepInExPack/BepInEx/core/" + file);
+            if (!File.Exists(reference) || Hash(reference) != Hash(Paths.Within(parent, "core/" + file)))
+                return false;
+        }
+        return true;
     }
 
     private static bool Matches(string path, string name, string version)
