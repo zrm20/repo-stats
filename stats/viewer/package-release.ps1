@@ -4,7 +4,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$runtime = (Get-Command node -CommandType Application).Source
+$runtime = (Get-Command node -CommandType Application | Select-Object -First 1).Source
 $npm = if ($env:OS -eq 'Windows_NT') { 'npm.cmd' } else { 'npm' }
 $runtimeDirectory = Split-Path $runtime
 $license = if ($env:OS -eq 'Windows_NT') {
