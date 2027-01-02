@@ -30,7 +30,7 @@ function run(args, status = 0) {
   return result.stdout + result.stderr;
 }
 
-async function checkViewer(args, color) {
+async function checkViewer(args, color, combat = { kills: [], weapons: [] }) {
   const child = spawn(command, commandArgs([...args, '--no-open']), options);
   const closed = once(child, 'close');
   const lines = createInterface({ input: child.stdout });
@@ -58,19 +58,26 @@ async function checkViewer(args, color) {
     assert.deepEqual(players.find(player => player.id === '123'), {
       id: '123', name: 'Test Player', color, rounds: 3, runs: 2,
       loss: { events: 2, value: 1734 },
-      kills: [],
-      weapons: [],
+      ...combat,
       deaths: color ? [['Test Enemy', 1]] : []
     });
     assert.deepEqual(players.find(player => player.id === '456').loss, { events: 0, value: 0 });
-    assert.deepEqual(runs.find(run => run.id === 'run-2').stats.players['123'].deaths,
+    const multiplayer = runs.find(run => run.id === 'run-2');
+    assert.deepEqual(multiplayer.stats.players['123'].deaths,
       color ? [['Test Enemy', 1]] : []);
     const solo = crews.find(crew => crew.members.length === 1);
     assert.equal(solo.value, 1234);
     assert.deepEqual(solo.kills, [['Test Enemy', 1]]);
     assert.deepEqual(solo.deaths, [['Unknown', 1]]);
     assert.deepEqual(solo.participation, { 123: 1 });
-    assert.equal(crews.find(crew => crew.members.length === 2).value, 500);
+    const crew = crews.find(crew => crew.members.length === 2);
+    assert.equal(crew.value, 500);
+    assert.deepEqual(crew.weapons, combat.weapons);
+    assert.deepEqual(crew.playerKills, combat.kills.length ? { 123: 1 } : {});
+    assert.deepEqual(multiplayer.stats.weapons, combat.weapons);
+    const round = multiplayer.rounds.find(round => round.id === 'round-3');
+    assert.deepEqual(round.stats.players['123'].kills, combat.kills);
+    assert.deepEqual(round.stats.players['123'].weapons, combat.weapons);
   } finally {
     lines.close();
     if (windows && child.exitCode === null && child.pid) {
@@ -132,6 +139,30 @@ try {
   const migrated = readFileSync(dbPath);
   await checkViewer(['--db', dbPath], '#aabbcc');
   assert.deepEqual(readFileSync(dbPath), migrated);
+
+  writeDatabase(db => {
+    for (const migration of ['003', '004', '005']) {
+      db.exec(readFileSync(new URL(`../database/migration-${migration}.sql`, import.meta.url), 'utf8'));
+    }
+    db.exec(`
+      INSERT INTO enemy_events (round_id, occurred_at, kind, enemy_name, killer_steam_id)
+      VALUES ('round-3', '2025-01-02', 'enemy_death', 'Test Enemy', '123');
+      INSERT INTO weapon_events (round_id, occurred_at, player_steam_id, weapon, kind, damage)
+      VALUES ('round-3', '2025-01-02', '123', 'Shotgun', 'shot', 0),
+             ('round-3', '2025-01-02', '123', 'Shotgun', 'shot', 0),
+             ('round-3', '2025-01-02', '123', 'Shotgun', 'gun_hit', 40),
+             ('round-3', '2025-01-02', '123', 'Bat', 'melee_hit', 15);
+    `);
+  });
+  const current = readFileSync(dbPath);
+  await checkViewer(['--db', dbPath], '#aabbcc', {
+    kills: [['Test Enemy', 1]],
+    weapons: [
+      { weapon: 'Shotgun', shots: 2, meleeHits: 0, damage: 40 },
+      { weapon: 'Bat', shots: 0, meleeHits: 1, damage: 15 }
+    ]
+  });
+  assert.deepEqual(readFileSync(dbPath), current);
 } finally {
   rmSync(temp, { recursive: true });
 }
