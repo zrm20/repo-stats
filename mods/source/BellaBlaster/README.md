@@ -66,7 +66,7 @@ Observation leaves shots unchanged at any configured chance. Check the same prof
 
 In a generated level, alternate shots between the host and an unmodded guest. Expect one `ShotRequest` with `from=Buildup requested=Shooting`, `laser=True` and `qualifies=True` per completed charge. Confirm a normal beam, one bar spent and normal cooldown on both screens. Cancel a charge, try an empty gun and fire another weapon. None should produce a qualifying record.
 
-Records capture requests before the game applies them. Battery is the pre-shot count. Gun and last grabber use Photon view IDs or local instance IDs. The last grabber is the game's attribution hint and may be stale. Unavailable values appear as `unknown`. See the [implementation ticket](IMPLEMENTATION.md) for test tracking.
+Records capture requests before the game applies them. Battery is the pre-shot count. Gun and last grabber use Photon view IDs or local instance IDs. The last grabber is the game's attribution hint and may be stale. Unavailable values appear as `unknown`.
 
 ## Phase 2 beam suppression
 

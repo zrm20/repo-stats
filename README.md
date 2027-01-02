@@ -39,7 +39,9 @@ Run init once from the repository root. Enter the game directory containing `REP
 
 Init saves `gameDir` and `pluginsDir` in the ignored `repo-stats.local.json`. Edit that file to change paths. The scripts use BepInEx assemblies from the profile's sibling `core` directory when present and otherwise use the game's `BepInEx/core`.
 
-Quit the game before installing or uninstalling. Run `bash scripts/plugins.sh` each time you want to manage mods. Choose an action, then enter `1` for RepoStats.Tracer, `2` for BellaBlaster or `3` for DuckMultiplier. Choose `4` for EnemyOrbMerge. Combine host selections with spaces, such as `1 4`. Choose `e` by itself to manage the entire everyone set. The current catalog contains only host mods. Press Enter on an empty prompt to cancel.
+Quit the game before installing or uninstalling. Run `bash scripts/plugins.sh` each time you want to manage mods. For **Install/update** or **Uninstall**, enter `1` for RepoStats.Tracer, `2` for BellaBlaster or `3` for DuckMultiplier. Choose `4` for EnemyOrbMerge. Combine host selections with spaces, such as `1 4`. Choose `e` by itself to manage the entire everyone set. The current catalog contains only host mods.
+
+**Build only** lists source mods individually in catalog order, including everyone mods. It skips prebuilt packages such as EnemyOrbMerge and omits the `e` option. Press Enter on an empty prompt to cancel.
 
 - **Install/update** builds selected source mods in Release, checks prebuilt packages and resolves dependencies before changing the target. EnemyOrbMerge needs BepInExPack 5.4.2304 and UnlimitedOrbs 1.0.3.
 - **Uninstall** removes tracked files for the selection and keeps dependencies still in use. It preserves the statistics database, SQLite sidecar files, settings and other plugins.
@@ -152,6 +154,7 @@ To update, extract the asset, quit the game, and replace the existing tracer DLL
 - Remote backend infrastructure
 - Mandatory installation by every player
 - Individual monetary damage attribution
+
 ## Gameplay tracer
 
 Install the tracer only on the Windows host. It records the callbacks the host sees, including player identity, health changes, deaths and revives, enemy damage and death, valuable damage and destruction, and level and run transitions. It leaves overlapping callbacks visible so you can compare what one action triggers.
